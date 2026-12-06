@@ -1286,3 +1286,10 @@ body.panel-resizing { cursor:col-resize; user-select:none; }
 .api-diagram-toolbar .api-diagram-close { border:1px solid var(--api-border); }
 .api-diagram-zoom { flex-shrink:0; }
 @media (max-width:600px) { .api-diagram-toolbar { padding:12px; } .api-diagram-title { flex-basis:100%; } .api-diagram-controls { gap:6px; } .api-diagram-toolbar button { padding:7px; } }
+
+/* 다이어그램 툴바: 제목 왼쪽, 컨트롤 오른쪽 한 줄로 두어 헤더 높이를 줄인다. */
+@media (min-width:601px) {
+  .api-diagram-toolbar { flex-wrap:nowrap; padding:10px 20px; }
+  .api-diagram-toolbar .api-diagram-title { flex:1 1 auto; }
+  .api-diagram-toolbar .api-diagram-controls { flex:none; margin-left:auto; flex-wrap:nowrap; }
+}

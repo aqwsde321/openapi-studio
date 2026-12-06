@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ComponentType } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState, type ComponentType } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import DOMPurify from "dompurify";
 
@@ -152,7 +152,7 @@ export function Diagram({ source, title }: DiagramDefinition) {
 }
 
 /** Keep Swagger's HTML sanitization; render only explicit Mermaid blocks separately. */
-export function DescriptionMarkdown({ Original, source, ...props }: { Original: ComponentType<any>; source?: string; [key: string]: any }) {
+function DescriptionMarkdownView({ Original, source, ...props }: { Original: ComponentType<any>; source?: string; [key: string]: any }) {
   const root = useRef<HTMLDivElement>(null);
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const prepared = useMemo(() => {
@@ -194,3 +194,9 @@ export function DescriptionMarkdown({ Original, source, ...props }: { Original: 
     <Original {...props} source={prepared.text} />
   </div>;
 }
+
+/**
+ * Swagger re-renders every description whenever any operation opens or closes, which reset the
+ * HTML and redrew every diagram (a visible jump). Only the text and class decide the output.
+ */
+export const DescriptionMarkdown = memo(DescriptionMarkdownView, (a, b) => a.Original === b.Original && a.source === b.source && a.className === b.className);

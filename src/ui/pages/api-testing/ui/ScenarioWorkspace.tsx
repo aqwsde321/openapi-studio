@@ -34,7 +34,8 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
   const [checking, setChecking] = useState(false);
   const [progress, setProgress] = useState<Parameters<NonNullable<RunOptions["onProgress"]>>[0] | null>(null);
   const [running, setRunning] = useState(false);
-  const [checked, setChecked] = useState<{ id: string; source: string; preview: ApiScenarioPreview } | null>(null);
+  // Kept per scenario so switching back shows the last check at once instead of a blank panel.
+  const [checkedById, setCheckedById] = useState<Record<string, { source: string; preview: ApiScenarioPreview }>>({});
   const [snapshot, setSnapshot] = useState<ScenarioLastRun | null>(null);
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -43,8 +44,12 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
   const columns = useRef<HTMLDivElement>(null);
   const live = useRef(true);
   const [width, setWidth] = useStoredWidth("scenario-list");
-  const preview = current && checked?.id === current.id && checked.source === current.source ? checked.preview : null;
-  const selectedSnapshot = snapshot?.preview.scenario.id === current?.id && (!current?.sourceUrl || snapshot?.source === current.source) ? snapshot : null;
+  const checked = current ? checkedById[current.id] : undefined;
+  const preview = checked && checked.source === current?.source ? checked.preview : null;
+  // Read synchronously on a switch so the previous result never flashes away for a frame.
+  const lastRun = useMemo(() => current ? readLastRun(scope.projectId, scope.environmentId, current.id) : null, [current?.id, scope.projectId, scope.environmentId, snapshot]);
+  const shown = snapshot?.preview.scenario.id === current?.id ? snapshot : lastRun;
+  const selectedSnapshot = shown?.preview.scenario.id === current?.id && (!current?.sourceUrl || shown?.source === current.source) ? shown : null;
   const filtered = useMemo(() => filterScenarios(scenarios, query, baseUrl), [scenarios, query, baseUrl]);
   const catalogs = useMemo(() => ({ [scope.serverId]: workspace.catalog }), [scope.serverId, workspace.catalog]);
   const serverNames = useMemo(() => Object.fromEntries(project.servers.map(server => [server.id, server.name])), [project.servers]);
@@ -56,11 +61,11 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
     setSnapshot(current ? readLastRun(scope.projectId, scope.environmentId, current.id) : null);
   }, [current?.id, scope.projectId, scope.environmentId]);
   useEffect(() => {
-    if (!current) { setChecked(null); setChecking(false); return; }
+    if (!current) { setChecking(false); return; }
     if (busy) return;
     let active = true;
     setChecking(true);
-    void bridge.previewScenario(scope, current.source, {}).then(next => { if (active) { setChecked({ id: current.id, source: current.source, preview: next }); setError(""); } }).catch(error => { if (active) { setChecked(null); setError(errorText(error)); } }).finally(() => { if (active) setChecking(false); });
+    void bridge.previewScenario(scope, current.source, {}).then(next => { if (active) { setCheckedById(all => ({ ...all, [current.id]: { source: current.source, preview: next } })); setError(""); } }).catch(error => { if (active) { setCheckedById(all => { const { [current.id]: _gone, ...rest } = all; return rest; }); setError(errorText(error)); } }).finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
   }, [bridge, scope, current?.id, current?.source, globalAccess.revision, revision, busy]);
   const run = useCallback(async () => {
@@ -68,7 +73,7 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
     onBusy(true); setRunning(true); setProgress(null); setError(""); setNotice("");
     try {
       const ready = await bridge.previewScenario(scope, current.source, {});
-      setChecked({ id: current.id, source: current.source, preview: ready });
+      setCheckedById(all => ({ ...all, [current.id]: { source: current.source, preview: ready } }));
       const issues = [...ready.issues, ...(ready.executionIssues ?? [])];
       if (issues.length) throw new Error(issues.join("\n"));
       const result = await bridge.runScenario(scope, current.source, {}, parseRunInputs(ready.scenario.inputs, inputs), next => { if (live.current) setProgress(next); });
