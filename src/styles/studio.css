@@ -95,3 +95,5 @@
 .studio-live-steps .is-waiting { color: #8995a5; }
 .studio-scenarios .api-scenario-yaml-tools { justify-content: flex-end; }
 @media (prefers-reduced-motion: reduce) { .studio-refresh[aria-busy="true"] svg { animation: none; } }
+.api-env-editor textarea { box-sizing:border-box; width:100%; min-height:160px; resize:vertical; padding:12px; border:1px solid var(--api-border); border-radius:6px; font:12px/1.6 ui-monospace,monospace; background:var(--api-surface); color:var(--api-ink); }
+.api-env-editor fieldset { min-width:0; }

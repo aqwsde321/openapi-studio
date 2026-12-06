@@ -86,3 +86,17 @@ test("failed extraction cannot rewrite a global edited in another tab", async t 
   assert.equal((await workspace.run(scenario, {})).status, "failed");
   assert.equal(storage.data.globals.accessToken, "changed-in-another-tab");
 });
+
+test("bulk globals merge atomically and reject invalid names and active execution", async () => {
+  const storage = memoryStorage();
+  storage.data.globals = { keep: "old", userId: 42 };
+  const config = resolveConfiguration({ element: "#app", specUrl: "/demo/openapi.json" }, catalog, "https://backend.test/");
+  const workspace = new BrowserWorkspace(config, catalog, storage);
+  await workspace.bridge.setGlobals(config.scope, { userId: "123", token: "abc" });
+  assert.deepEqual(storage.data.globals, { keep: "old", userId: "123", token: "abc" });
+  await assert.rejects(workspace.bridge.setGlobals(config.scope, { partial: "secret", "bad-name": "secret" }));
+  assert.equal(storage.data.globals.partial, undefined);
+  workspace.active = new AbortController();
+  await assert.rejects(workspace.bridge.setGlobals(config.scope, { token: "new" }), /실행 중/);
+  assert.equal(storage.data.globals.token, "abc");
+});

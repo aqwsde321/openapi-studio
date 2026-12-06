@@ -127,6 +127,7 @@ export type ApiTestingBridge = {
   getDocInputs(scope: ApiScope): Promise<Record<string, ApiDocInput>>;
   forgetDocInput(scope: ApiScope, operationKey: string): Promise<void>;
   listGlobals(scope: ApiProjectScope): Promise<ApiGlobal[]>;
+  setGlobals(scope: ApiProjectScope, values: Record<string, string>): Promise<void>;
   setGlobal(scope: ApiProjectScope, name: string, value: Json): Promise<void>;
   deleteGlobal(scope: ApiProjectScope, name: string): Promise<void>;
   listScenarios(projectId: string): Promise<SavedApiScenario[]>;

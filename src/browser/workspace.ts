@@ -108,6 +108,15 @@ export class BrowserWorkspace {
   readonly bridge: ApiTestingBridge = {
     getCatalog: async () => this.catalog,
     listGlobals: async () => Object.entries((await this.storage.read()).globals).map(([name,value]) => ({ name, type: value === null ? "null" : Array.isArray(value) ? "array" : typeof value, displayValue: typeof value === "string" ? value : JSON.stringify(value) })),
+    setGlobals: async (_scope, values) => {
+      this.idle();
+      const entries = Object.entries(values);
+      if (!entries.length || entries.some(([name, value]) => !/^[A-Za-z][A-Za-z0-9_]*$/.test(name) || typeof value !== "string")) throw new Error("변수 이름과 값을 확인하세요");
+      await this.storage.update(data => {
+        this.idle();
+        data.globals = { ...data.globals, ...Object.fromEntries(entries) };
+      });
+    },
     setGlobal: async (_scope, name, value) => {
       this.idle(); if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) throw new Error("변수 이름을 확인하세요");
       const parsed = z.json().parse(value); await this.storage.update(data => { data.globals[name] = parsed; });

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { ApiCookie, ApiGlobal, ApiProjectScope, ApiTestingBridge } from "../../../../../core/shared/workspace";
+import { parseDotenv } from "../../../../../core/shared/dotenv";
+import type { ApiGlobal, ApiProjectScope, ApiTestingBridge } from "../../../../../core/shared/workspace";
 import type { Json } from "../../../../../core/shared/scenario";
 import { useGlobalValuesVisible } from "../../../../entities/api-testing/index";
 
@@ -12,6 +13,13 @@ export function GlobalVariablesPanel({ scope, bridge, targetName = "", targetReq
   const [query, setQuery] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [error, setError] = useState("");
+  const [envOpen, setEnvOpen] = useState(false);
+  const [envSource, setEnvSource] = useState("");
+  const [envNotice, setEnvNotice] = useState("");
+  let envValues: Record<string, string> = {}, envError = "";
+  if (envSource.trim()) { try { envValues = parseDotenv(envSource); } catch (error) { envError = (error as Error).message; } }
+  const envNames = Object.keys(envValues);
+  const replaced = envNames.filter(name => variables.some(variable => variable.name === name)).length;
   const [busy, setBusy] = useState(false);
   // Tokens gather here, so values start hidden (for screen sharing); the choice is remembered.
   const [showValues, toggleValues] = useGlobalValuesVisible();
@@ -54,9 +62,27 @@ export function GlobalVariablesPanel({ scope, bridge, targetName = "", targetReq
     <header className="api-globals-section-heading"><h3>전역변수 <small aria-live="polite">{query.trim() ? `${visibleVariables.length}개 / ${variables.length}개` : `${variables.length}개`}</small></h3>
       <span className="api-globals-heading-actions">
         {(variables.length > 0 || formOpen) && <button type="button" aria-pressed={showValues} onClick={toggleValues}>{showValues ? "값 숨기기" : "값 보기"}</button>}
-        {!formOpen && <button type="button" disabled={busy} onClick={() => { setName(""); setValue(""); setType("string"); setError(""); focusForm("name"); }}>+ 변수 추가</button>}
+        <button type="button" disabled={busy} aria-expanded={envOpen} onClick={() => { setEnvOpen(open => !open); setFormOpen(false); setError(""); setEnvNotice(""); }}>.env 붙여넣기</button>
+        {!formOpen && <button type="button" disabled={busy} onClick={() => { setEnvOpen(false); setName(""); setValue(""); setType("string"); setError(""); focusForm("name"); }}>+ 변수 추가</button>}
       </span>
     </header>
+    {envOpen && <form className="api-global-editor api-env-editor" onSubmit={async event => {
+      event.preventDefault(); if (!envNames.length || envError || busy) return;
+      setBusy(true); setError("");
+      try {
+        await bridge.setGlobals(scope, envValues);
+        setEnvSource(""); setEnvOpen(false); setEnvNotice(`${envNames.length}개 변수를 저장했습니다.`); onSaved?.();
+        await refresh();
+      } catch { setError("변수를 저장하지 못했습니다. 실행 중인지 확인하고 다시 시도하세요."); }
+      finally { setBusy(false); }
+    }}><fieldset disabled={busy}><legend>.env 일괄 등록</legend>
+      <p className="api-field-help">.env 내용을 붙여넣으세요. 모든 값은 문자열로 저장하며, 같은 이름만 덮어씁니다. 변수 참조는 그대로 저장합니다.</p>
+      <textarea aria-label=".env 내용" autoComplete="off" spellCheck={false} value={envSource} onChange={event => setEnvSource(event.target.value)} placeholder={'accessToken=your-token\nbaseUrl=https://api.example.com'} />
+      {envError && <p role="alert" className="api-warning">{envError}</p>}
+      {!!envNames.length && <p className="api-field-help">추가 {envNames.length - replaced}개 · 덮어쓰기 {replaced}개 · 나머지 변수 유지</p>}
+      <div className="api-actions"><button className="api-primary" disabled={!envNames.length || Boolean(envError)}>일괄 저장</button><button type="button" onClick={() => { setEnvOpen(false); setEnvSource(""); }}>취소</button></div>
+    </fieldset></form>}
+    {envNotice && <p role="status">{envNotice}</p>}
     {variables.length > 0 && <div className="api-global-list-tools">
       <label className="api-global-search">변수 검색<input aria-label="전역변수 검색" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="이름으로 검색" /></label>
     </div>}
