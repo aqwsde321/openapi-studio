@@ -289,3 +289,12 @@
 .openapi-studio .api-sidebar-entry > strong { font-size: 12.5px; font-weight: 400; color: #243247; }
 .openapi-studio .api-columns aside button.api-sidebar-entry.selected { background: #eef4fc; box-shadow: inset 2px 0 0 #2563a6; }
 .openapi-studio .api-sidebar-entry.selected > strong { color: #195caa; font-weight: 650; }
+
+/* 실행 입력창: 자료형과 필수 여부를 라벨 옆 배지로 보인다. */
+.api-input-label-row { display: inline-flex; align-items: center; gap: 6px; }
+.api-input-type, .api-input-required { padding: 1px 6px; border-radius: 4px; background: #eef1f5; color: #3f4f66; font-size: 11px; font-weight: 600; }
+.api-input-required.is-required { background: #fdecec; color: #b42318; }
+
+/* API 소개: 접힌 상태도 누를 수 있는 줄로 보이게 하고 위 여백을 줄인다. */
+.openapi-studio .api-doc-info { margin: 4px 0 8px; }
+.openapi-studio .api-swagger-renderer .swagger-ui button.api-doc-info-toggle { color: #1b61b3; font-size: 12.5px; font-weight: 600; }
