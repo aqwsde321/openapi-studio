@@ -63,7 +63,7 @@ async function workspaceFixture(t: TestContext) {
       "/read-only-body-with-id": { post: { ...readOnlyBody, operationId: "readOnlyBodyWithId" } },
     },
   }));
-  const config = resolveConfiguration({ element: "#app", specUrl: "/openapi.json", serverName: "api", environmentName: "dev" }, catalog, "https://example.invalid");
+  const config = resolveConfiguration({ element: "#app", specUrl: "/openapi.json" }, catalog, "https://example.invalid");
   const data: StudioData = { version: 1, scenarios: [], globals: {}, docInputs: {}, requestAuth: null };
   const workspace = new BrowserWorkspace(config, catalog, { read: async () => structuredClone(data), update: async change => change(data), close() {} }).bridge;
   return { workspace, scope: config.scope };

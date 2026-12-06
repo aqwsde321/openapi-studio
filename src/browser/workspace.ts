@@ -14,7 +14,22 @@ export class BrowserWorkspace {
   private projectLoad: AbortController | null = null;
   active: AbortController | null = null;
   pending: { request: ApiScenarioInputRequest; resolve: (value: Json | undefined) => void } | null = null;
-  constructor(readonly config: Configuration, readonly catalog: ApiCatalog, readonly storage: Pick<StudioStorage, "read" | "update" | "close">) {}
+  /** Index into config.servers; the docs' Try it out and every scenario run use this server. */
+  selected = 0;
+  constructor(readonly config: Configuration, readonly catalog: ApiCatalog, readonly storage: Pick<StudioStorage, "read" | "update" | "close">) {
+    // The choice is remembered by address, so a reordered or changed spec never selects the wrong server.
+    try {
+      const saved = globalThis.localStorage?.getItem(`openapi-studio:server:${config.key}`);
+      const index = config.servers.findIndex(server => server.baseUrl === saved);
+      if (index >= 0) this.selected = index;
+    } catch { /* storage unavailable: start from the first server */ }
+  }
+  get baseUrl() { return this.config.servers[this.selected].baseUrl; }
+  selectServer(index: number) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.config.servers.length) throw new Error("서버를 찾을 수 없습니다");
+    this.idle(); this.selected = index;
+    try { globalThis.localStorage?.setItem(`openapi-studio:server:${this.config.key}`, this.baseUrl); } catch { /* not remembered */ }
+  }
   private idle() { if (this.active) throw new Error("실행 중에는 설정을 변경할 수 없습니다"); }
   /** Replaces the project list; returns the files that could not be loaded (the rest still load). */
   async reloadProjectScenarios(): Promise<ProjectScenarioFailure[]> {
@@ -42,8 +57,6 @@ export class BrowserWorkspace {
     const globals = (await this.storage.read()).globals;
     const available = new Set(Object.entries(globals).filter(([,value]) => value !== "" && value !== null).map(([name]) => name));
     const produced = new Set<string>();
-    if (scenario.environments && !scenario.environments.includes(this.config.project.environments[0].name))
-      issues.push(`지원 환경: ${scenario.environments.join(", ")} · 현재 환경: ${this.config.project.environments[0].name}. 초기 설정의 environmentName을 확인하세요.`);
     for (const [index, step] of scenario.steps.entries()) {
       const label = `${index+1}단계 · ${step.name || step.id}`;
       const matches = this.catalog.operations.filter(op => "operationId" in step.api ? op.operationId === step.api.operationId : op.method === step.api.method && op.path === step.api.path);
@@ -83,7 +96,7 @@ export class BrowserWorkspace {
       globals.commit(this.config.scope.projectId, (await this.storage.read()).globals);
       const result = await new ApiRunner(globals).run(scenario, {
         projectId: this.config.scope.projectId, environment: this.config.scope.environmentId,
-        servers: { [this.config.scope.serverId]: { baseUrl: this.config.baseUrl } }, inputs,
+        servers: { [this.config.scope.serverId]: { baseUrl: this.baseUrl } }, inputs,
         signal: controller.signal, credentials: this.config.credentials, runId: crypto.randomUUID(),
         resolveRef: ref => ref.startsWith("#/") && this.catalog.spec !== undefined ? atPointer(this.catalog.spec, ref.slice(1)) : undefined,
         resolveOperation: (_server, api) => {

@@ -79,7 +79,7 @@ export function ApiDocumentation({ catalog, scope, bridge, baseUrl, busy, onBusy
   return <section className="api-documentation api-swagger-ui" aria-label="API 문서 목록" onClick={handleSwaggerClick}>
     <div className="api-swagger-renderer" data-scroll="light">
       {catalog ? <StableSwaggerUI
-        key={`${scope.environmentId}:${scope.serverId}:${catalog.importedAt}`}
+        key={`${scope.environmentId}:${scope.serverId}:${baseUrl}:${catalog.importedAt}`}
         spec={spec}
         plugins={plugins}
         onComplete={onComplete}

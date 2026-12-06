@@ -85,7 +85,6 @@ steps:
 - `server`: 보통 `backend`를 씁니다. 단계마다 지정할 수도 있지만 Studio는 한 백엔드만 지원합니다.
 - `auth`: 선택. `globals.accessToken`처럼 Bearer 토큰을 가진 전역변수 이름입니다.
 - `onFailure`: 기본값 `stop`. 실패해도 다음 단계를 실행해야 할 때만 `continue`를 씁니다.
-- `environments`: 선택. 초기화의 `environmentName`과 일치하는 이름 목록입니다. 기본 환경 이름은 `default`입니다.
 - `steps`: 필수. 실행 순서대로 하나 이상의 단계를 씁니다.
 
 ## API와 요청값

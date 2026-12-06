@@ -114,7 +114,6 @@ class OpenApiStudioElement extends HTMLElement {
       element: this, specUrl: attribute("spec-url") ?? "",
       scenariosUrl: attribute("scenarios-url"),
       storageKey: attribute("storage-key"), baseUrl: attribute("base-url"),
-      serverName: attribute("server-name"), environmentName: attribute("environment-name"),
       credentials: attribute("credentials") as RequestCredentials | undefined,
       mermaid: mermaidAttribute(this.getAttribute("mermaid")),
     }, { owner: this, signal: lifetime.signal }).catch(error => { if (!lifetime.signal.aborted) console.error(error); });

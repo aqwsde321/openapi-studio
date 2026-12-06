@@ -12,8 +12,11 @@ const ignoreRunAction = () => {};
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
-  const { project, scope, baseUrl } = workspace.config;
+  const { project, scope, servers } = workspace.config;
   const bridge = workspace.bridge;
+  const [serverIndex, setServerIndex] = useState(workspace.selected);
+  const baseUrl = servers[serverIndex].baseUrl;
+  const chooseServer = (index: number) => { workspace.selectServer(index); setServerIndex(index); };
   const [tab, setTab] = useState<"docs" | "scenarios">("docs");
   const [scenarios, setScenarios] = useState<SavedApiScenario[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -46,7 +49,9 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
       <header className="studio-header">
         <div className="studio-identity">
           <span className="studio-mark"><Icon name="data_object" size={24} /></span>
-          <div className="studio-heading"><span className="studio-brand">OpenAPI Studio</span><h1>{workspace.catalog.title || "API 문서"} {workspace.catalog.version && <small>{workspace.catalog.version}</small>}</h1><code className="studio-endpoint" title={baseUrl}>{baseUrl}</code></div>
+          <div className="studio-heading"><span className="studio-brand">OpenAPI Studio</span><h1>{workspace.catalog.title || "API 문서"} {workspace.catalog.version && <small>{workspace.catalog.version}</small>}</h1>{servers.length > 1
+            ? <label className="studio-server"><span>서버</span><select value={serverIndex} disabled={busy} onChange={event => chooseServer(Number(event.target.value))} title={baseUrl}>{servers.map((server, index) => <option key={server.baseUrl} value={index}>{server.name === server.baseUrl ? server.name : `${server.name} · ${server.baseUrl}`}</option>)}</select></label>
+            : <code className="studio-endpoint" title={baseUrl}>{baseUrl}</code>}</div>
         </div>
         <GlobalVariableMenu projectId={project.id} bridge={bridge} disabled={busy} />
       </header>

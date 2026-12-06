@@ -76,7 +76,6 @@ export const scenarioSchema = z.object({
   version: z.literal(1), id: z.string().min(1), name: z.string().min(1),
   description: z.string().optional(), onFailure: z.enum(["stop", "continue"]).default("stop"),
   auth: z.string().regex(/^globals\.[A-Za-z][A-Za-z0-9_]*$/).optional(),
-  environments: z.array(z.string().min(1)).min(1).optional(),
   inputs: z.record(z.string(), z.object({
     type: z.enum(["string", "number", "boolean", "object", "array"]),
     required: z.boolean().default(false),
@@ -200,7 +199,6 @@ const authoringScenario = z.object({
   id: z.string().min(1).optional(), name: z.string().min(1), description: z.string().optional(),
   server: z.string().min(1).optional(), auth: globalsRef.optional(),
   onFailure: z.enum(["stop", "continue"]).optional(),
-  environments: z.array(z.string().min(1)).min(1).optional(),
   steps: z.array(authoringStep).min(1),
 }).strict();
 
@@ -275,7 +273,6 @@ export function parseScenario(source: string): Scenario {
     version: 1, id: authored.id ?? `scenario-${encodeURIComponent(authored.name)}`, name: authored.name,
     ...(authored.description !== undefined ? { description: authored.description } : {}),
     ...(authored.auth ? { auth: authored.auth } : {}), ...(authored.onFailure ? { onFailure: authored.onFailure } : {}),
-    ...(authored.environments ? { environments: authored.environments } : {}),
     steps,
   }));
 }
@@ -341,7 +338,7 @@ export function stringifyScenario(scenario: Scenario, preserveIds = false, resol
     for (const [from, to] of replacements) text = text.split(from).join(to);
     return text;
   });
-  const { id, name, description, environments, steps, onFailure, auth } = normalized;
+  const { id, name, description, steps, onFailure, auth } = normalized;
   const commonServer = steps.every(step => step.server === steps[0].server) ? steps[0].server : undefined;
   const extractFor = (extract: Scenario["steps"][number]["extract"]) =>
     extract.map(({ source, ...e }) => ({ ...(source !== "body" ? { source } : {}), ...e }));
@@ -351,7 +348,6 @@ export function stringifyScenario(scenario: Scenario, preserveIds = false, resol
     ...(commonServer ? { server: serverNames[commonServer] ?? commonServer } : {}),
     ...(auth ? { auth } : {}),
     ...(onFailure !== "stop" ? { onFailure } : {}),
-    ...(environments ? { environments } : {}),
     steps: steps.map(original => {
       const { name: stepName, server, api, auth: stepAuth, request, expect, extract } = original;
       const resolved = "method" in api ? api : resolveApi?.(original);

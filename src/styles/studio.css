@@ -9,6 +9,8 @@
 .openapi-studio .studio-brand { display:block; margin-bottom:3px; color:#65758b; font-size:11px; font-weight:600; letter-spacing:.04em; }
 .openapi-studio .studio-header h1 { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0; font-size:21px; font-weight:650; letter-spacing:-.025em; line-height:1.4; }
 .openapi-studio .studio-header h1 small { padding:2px 6px; border:1px solid #e3e8ef; border-radius:5px; color:#65758b; font:11px ui-monospace,monospace; letter-spacing:0; }
+.openapi-studio .studio-header .studio-server { display:flex; align-items:center; gap:6px; margin-top:4px; font-size:12px; color:#788698; }
+.openapi-studio .studio-header .studio-server select { max-width:420px; font-size:12px; padding:2px 6px; }
 .openapi-studio .studio-header .studio-endpoint { display:block; margin-top:4px; color:#788698; font-size:11px; overflow-wrap:anywhere; }
 .openapi-studio .studio-header > .shared-popover { flex:none; }
 .openapi-studio .studio-header > .shared-popover > button { border-color:#e3e8ef; border-radius:8px; font-size:12px; }
