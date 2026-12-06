@@ -34,10 +34,22 @@ export function readOpenApi(source: string): ApiCatalog {
     if (s.example !== undefined) return s.example;
     if (s.default !== undefined) return s.default;
     if (s.enum?.length) return s.enum[0];
-    if (s.type === "object" || s.properties) return Object.fromEntries(Object.entries(object(s.properties)).filter(([, v]) => !object(v).readOnly).map(([k, v]) => [k, sample(v, depth + 1)]));
-    if (s.type === "array") return [];
-    if (s.type === "number" || s.type === "integer") return 0;
-    if (s.type === "boolean") return false;
+    if (Array.isArray(s.allOf) && s.allOf.length) {
+      // Every part contributes; the schema's own keywords count as one more part.
+      const { allOf, ...own } = s;
+      const parts = [...allOf, ...(own.type || own.properties || own.oneOf || own.anyOf ? [own] : [])].map(part => sample(part, depth + 1));
+      const objects = parts.filter((part): part is Record<string, Json> => part !== null && typeof part === "object" && !Array.isArray(part));
+      return objects.length ? Object.assign({}, ...objects) : parts.find(part => part !== "" && part !== null) ?? parts[0];
+    }
+    const option = Array.isArray(s.oneOf) && s.oneOf.length ? s.oneOf[0] : Array.isArray(s.anyOf) && s.anyOf.length ? s.anyOf[0] : undefined;
+    if (option !== undefined) return sample(option, depth + 1);
+    // OpenAPI 3.1 allows `type: ["string", "null"]`.
+    const type = Array.isArray(s.type) ? s.type.find((item: unknown) => item !== "null") ?? "null" : s.type;
+    if (type === "null") return null;
+    if (type === "object" || s.properties) return Object.fromEntries(Object.entries(object(s.properties)).filter(([, v]) => !deref(v).readOnly).map(([k, v]) => [k, sample(v, depth + 1)]));
+    if (type === "array") return [];
+    if (type === "number" || type === "integer") return 0;
+    if (type === "boolean") return false;
     return "";
   };
   const operations: ApiOperation[] = [];
