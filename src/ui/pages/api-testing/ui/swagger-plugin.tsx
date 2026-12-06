@@ -182,7 +182,7 @@ export function createSwaggerPlugin(options: {
           props.onResetClick?.([path, method]);
         };
         return <>
-          {props.tryItOutEnabled && remembered && <p className="api-doc-remembered" role="status">마지막으로 실행한 값을 채웠습니다. <span title="이름에 authorization · cookie · password · token · secret · api key · otp · credential · session 이 들어간 값">이름이 password·token 등인 값은 저장하지 않습니다.</span><button type="button" className="api-compose-link" onClick={forget}>기억한 값 지우기</button></p>}
+          {props.tryItOutEnabled && remembered && <p className="api-doc-remembered" role="status">마지막으로 실행한 값을 채웠습니다. <span title="이 브라우저에만 저장되며 공유되지 않습니다. Authorization 헤더는 인증 설정에서 가져오므로 저장하지 않습니다.">이 브라우저에만 저장됩니다.</span><button type="button" className="api-compose-link" onClick={forget}>기억한 값 지우기</button></p>}
           <Original {...props} />
         </>;
       },

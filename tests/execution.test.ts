@@ -118,7 +118,7 @@ test("step input waits for a value and exposes it only through vars", async t =>
   try {
     const scenario = scenarioSchema.parse({ version: 1, id: "otp", name: "SMS 인증", steps: [
       { id: "send", name: "인증번호 발송", server: "api", api: { method: "POST", path: "/send" } },
-      { id: "verify", name: "인증번호 확인", server: "api", api: { method: "POST", path: "/verify" }, input: { name: "phoneCode", label: "SMS 인증번호", sensitive: true }, request: { body: { code: "{{vars.phoneCode}}" } } },
+      { id: "verify", name: "인증번호 확인", server: "api", api: { method: "POST", path: "/verify" }, input: { name: "phoneCode", label: "SMS 인증번호" }, request: { body: { code: "{{vars.phoneCode}}" } } },
     ] });
     const prompts: string[] = [];
     const result = await new ApiRunner().run(scenario, {
@@ -148,8 +148,8 @@ test("a step can wait for multiple runtime inputs", async () => {
     const scenario = scenarioSchema.parse({ version: 1, id: "multiple-inputs", name: "여러 입력", steps: [{
       id: "login", name: "로그인", server: "api", api: { method: "POST", path: "/login" },
       inputs: [
-        { name: "loginId", label: "로그인 ID", sensitive: false },
-        { name: "password", label: "비밀번호", sensitive: true },
+        { name: "loginId", label: "로그인 ID" },
+        { name: "password", label: "비밀번호" },
       ],
       request: { body: { loginId: "{{vars.loginId}}", password: "{{vars.password}}" } },
     }] });
@@ -203,7 +203,7 @@ test("resolved requests are reported and body binding type errors explain the se
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   try {
     const scenario = scenarioSchema.parse({ version: 1, id: "request-trace", name: "요청 추적", valueBindings: [
-      { name: "challengeToken", step: "login", source: "response", area: "body", pointer: "/data", sensitive: true },
+      { name: "challengeToken", step: "login", source: "response", area: "body", pointer: "/data" },
     ], steps: [
       { id: "login", name: "로그인", server: "api", api: { method: "GET", path: "/login" } },
       { id: "verify", name: "확인", server: "api", api: { operationId: "verify" }, request: { body: { challengeToken: "{{vars.challengeToken}}" } } },

@@ -16,9 +16,9 @@ steps:
 test("only unused missing-source links are removed, consumers are identified and nothing internal is saved", () => {
   const scenario = parseScenario(source);
   scenario.valueBindings = [
-    { name: "unused", step: "deleted", source: "response", area: "body", pointer: "/data", sensitive: false },
-    { name: "needed", step: "deleted", source: "response", area: "body", pointer: "/data/id", sensitive: false },
-    { name: "valid", step: scenario.steps[0].id, source: "response", area: "body", pointer: "/data", sensitive: false },
+    { name: "unused", step: "deleted", source: "response", area: "body", pointer: "/data" },
+    { name: "needed", step: "deleted", source: "response", area: "body", pointer: "/data/id" },
+    { name: "valid", step: scenario.steps[0].id, source: "response", area: "body", pointer: "/data" },
   ];
   scenario.steps[1].request.body = { nested: { id: "{{vars.needed}}" } };
   assert.deepEqual(bindingUseLocations(scenario, "needed"), ["2단계 요청.body.nested.id"]);

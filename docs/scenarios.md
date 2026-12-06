@@ -161,7 +161,7 @@ steps:
 
 경로·요청 필드·토큰 경로는 설명용이므로 실제 명세에 맞게 변경하세요. 위 로그인 단계는 기본 인증을 `auth: none`으로 해제하고, 추출한 토큰을 다음 단계부터 사용합니다. 토큰 변수에는 `Bearer ` 접두사를 넣지 않습니다. `auth`와 `Authorization` 헤더를 중복 지정하지 않습니다.
 
-단계의 `inputs`는 `name`, 선택적 `label`, `type`, `required`를 지원합니다. `type`은 `string`(기본), `number`, `boolean`, `object`, `array`이고 `required` 기본값은 `true`입니다. 이름은 영문자로 시작하는 영문·숫자·밑줄입니다. 입력은 필요한 단계에서 요청되며, 같은 이름의 기존 값이 있으면 재사용될 수 있습니다. `sensitive`는 마스킹이나 비밀 저장을 보장하는 옵션이 아닙니다.
+단계의 `inputs`는 `name`, 선택적 `label`, `type`, `required`를 지원합니다. `type`은 `string`(기본), `number`, `boolean`, `object`, `array`이고 `required` 기본값은 `true`입니다. 이름은 영문자로 시작하는 영문·숫자·밑줄입니다. 입력은 필요한 단계에서 요청되며, 같은 이름의 기존 값이 있으면 재사용될 수 있습니다.
 
 `extract`는 성공한 응답에서 전역변수로 값을 저장합니다. 본문은 `pointer`, 헤더는 `source: header`와 `header`를 지정하고 `target: globals.이름`을 씁니다. 전역변수는 브라우저에 유지됩니다. 한 시나리오에서만 값을 전달하려면 앞 단계 참조를 사용하세요.
 
