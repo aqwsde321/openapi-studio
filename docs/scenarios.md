@@ -32,7 +32,7 @@ docs/
 
 `templates/api-studio.html`과 `templates/api-scenarios/index.json`을 시작점으로 사용합니다. `spec-url`은 실제 명세 URL로 바꾸고, 페이지의 `scenarios-url="./api-scenarios/index.json"`을 유지하거나 실제 목록 URL로 바꿉니다. 기존 파일을 덮어쓰지 않습니다.
 
-프로젝트 루트에서 `npx openapi-studio init <시나리오 폴더>`를 실행하면 `index.json`, 이 가이드(`docs/api-scenarios.md`), 에이전트 지침, Claude Code 스킬(`.claude/skills/openapi-studio-scenarios/`)을 한 번에 준비합니다. 이미 있는 파일은 덮어쓰지 않습니다. 설치되는 지침 문구는 패키지의 `templates/agent/instructions.md`에 있습니다. 설정 전체를 AI에게 맡기려면 [AI 설정 가이드](ai-setup.md)를 따릅니다.
+프로젝트 루트에서 `npx openapi-studio init <시나리오 폴더>`를 실행하면 `index.json`, 이 가이드(`docs/api-scenarios.md`), 에이전트 지침, Claude Code 스킬(`.claude/skills/openapi-studio-scenarios/`)을 한 번에 준비합니다. 이미 있는 파일은 덮어쓰지 않습니다. 설치되는 지침 문구는 패키지의 `templates/agent/instructions.md`에 있습니다. 설정 전체를 AI에게 맡기려면 [AI 설정 가이드](https://github.com/aqwsde321/openapi-studio/blob/main/docs/ai-setup.md)를 따릅니다.
 
 ## 파일 목록
 

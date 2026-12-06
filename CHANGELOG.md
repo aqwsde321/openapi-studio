@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
 ### 추가
 - `npx openapi-studio init <폴더>`: 시나리오 목록, 작성 가이드, 에이전트 지침과 Claude Code 스킬을 한 번에 준비합니다. 기존 파일은 덮어쓰지 않습니다.
 - `npx openapi-studio validate <폴더>`: YAML 문법, 단계 참조, 실행 입력 선언, `index.json` 등록을 검사합니다.
@@ -90,7 +92,8 @@
 - OpenAPI 3.0/3.1, 백엔드 1개, JSON 요청 본문만 지원합니다.
 - 한 페이지에 Studio 하나만 사용할 수 있습니다.
 
-[Unreleased]: https://github.com/aqwsde321/openapi-studio/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/aqwsde321/openapi-studio/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/aqwsde321/openapi-studio/compare/v0.1.8...v0.2.0
 [0.1.8]: https://github.com/aqwsde321/openapi-studio/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/aqwsde321/openapi-studio/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/aqwsde321/openapi-studio/compare/v0.1.5...v0.1.6
