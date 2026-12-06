@@ -28,7 +28,7 @@ AI가 시나리오를 만들고, 사람은 화면에서 실행해 결과를 확�
 
 - 경로·태그·설명·요청 필드로 API를 검색합니다.
 - 문서 화면에서 바로 요청을 보내고 응답을 확인합니다.
-- API 설명의 Mermaid 다이어그램을 그림으로 보여 줍니다.
+- API 설명의 Mermaid 다이어그램을 `mermaid` 속성으로 그림으로 보여 줍니다(선택).
 
 ![API 문서: 소개와 검색, Authorize](docs/images/api-docs.gif)
 
@@ -60,14 +60,14 @@ AI가 시나리오를 만들고, 사람은 화면에서 실행해 결과를 확�
 <meta charset="UTF-8">
 <title>OpenAPI Studio</title>
 <body style="margin:0">
-  <openapi-studio spec-url="/v3/api-docs" scenarios-url="./api-scenarios/index.json"></openapi-studio>
+  <openapi-studio spec-url="/v3/api-docs"></openapi-studio>
   <script src="https://cdn.jsdelivr.net/npm/openapi-studio@latest/dist/openapi-studio.standalone.js"></script>
 </body>
 </html>
 ```
 
 - Spring Boot라면 `src/main/resources/static/api-studio.html`에 두고 `/api-studio.html`로 엽니다.
-- 시나리오는 HTML 옆 `api-scenarios/index.json`에 YAML을 등록하면 **시나리오** 탭에 나타납니다.
+- 시나리오도 쓰려면 `<openapi-studio>`에 `scenarios-url="./api-scenarios/index.json"`을 추가하고, 그 파일에 YAML을 등록하면 **시나리오** 탭에 나타납니다. 생략하면 시나리오 목록만 비어 있습니다.
 - 자세한 설정은 [설치·설정](docs/setup.md)에 있습니다.
 
 ---
@@ -102,6 +102,6 @@ https://github.com/aqwsde321/openapi-studio/blob/main/docs/ai-setup.md
 - [개발·배포](CONTRIBUTING.md): 로컬 실행, 빌드, 초기화 API
 - [변경 이력](CHANGELOG.md) · [npm](https://www.npmjs.com/package/openapi-studio)
 
-OpenAPI 3.0/3.1을 지원하며 Swagger 2.0은 지원하지 않습니다. 파일 업로드와 AI 명령(`init`·`validate`·`run`)은 다음 배포 버전부터 쓸 수 있습니다.
+OpenAPI 3.0/3.1을 지원하며 Swagger 2.0은 지원하지 않습니다.
 
 MIT License · [라이선스](LICENSE)
