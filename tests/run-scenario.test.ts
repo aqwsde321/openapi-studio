@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { runScenarioSource } from "../src/cli/run";
+
+const spec = JSON.stringify({
+  openapi: "3.0.3", info: { title: "t", version: "1" },
+  paths: {
+    "/login": { post: { requestBody: { content: { "application/json": { schema: { type: "object", properties: { id: { type: "string" } } } } } }, responses: { "200": { description: "OK" } } } },
+    "/items/{n}": { get: { parameters: [{ name: "n", in: "path", required: true, schema: { type: "integer" } }], responses: { "200": { description: "OK" } } } },
+    "/me": { get: { responses: { "200": { description: "OK" } } } },
+  },
+});
+const yaml = `name: 흐름
+server: api
+auth: globals.token
+steps:
+  - name: 로그인
+    api: POST /login
+    auth: none
+    body: { id: demo }
+    extract: [{ pointer: /token, target: globals.token }]
+  - name: 상품
+    api: GET /items/{n}
+    pathParams: { n: 1 }
+    expect: [{ source: body, pointer: /name, operator: equals, value: 사과 }]
+`;
+type Call = { url: string; headers: Headers };
+function server(responses: Array<() => Response>, calls: Call[] = []) {
+  let index = 0;
+  const impl = (async (url: string | URL, init?: RequestInit) => { calls.push({ url: String(url), headers: new Headers(init?.headers) }); return responses[index++]!(); }) as typeof fetch;
+  return { impl, calls };
+}
+const json = (body: unknown, init: ResponseInit = {}) => () => Response.json(body, init);
+const base = { spec, baseUrl: "http://localhost:8080" };
+
+test("a passing run calls the API in order, carries extracted globals and reports success", async () => {
+  const { impl, calls } = server([json({ token: "abc" }), json({ name: "사과" })]);
+  const result = await runScenarioSource({ ...base, source: yaml, fetch: impl });
+  assert.equal(result.ok, true); assert.match(result.report, /통과/); assert.match(result.report, /2단계 · 상품/);
+  assert.deepEqual(calls.map(call => call.url), ["http://localhost:8080/login", "http://localhost:8080/items/1"]);
+  assert.equal(calls[1].headers.get("authorization"), "Bearer abc");
+});
+
+test("a failed check returns the failure report with the actual value and no secrets", async () => {
+  const { impl } = server([json({ token: "abc" }), json({ name: "배" })]);
+  const result = await runScenarioSource({ ...base, source: yaml, fetch: impl });
+  assert.equal(result.ok, false); assert.match(result.report, /2단계에서 실패/); assert.match(result.report, /실제 "배"/);
+  assert.ok(!result.report.includes("Bearer abc"));
+});
+
+test("only local hosts are called unless the host is allowed, including after redirects", async () => {
+  const none = server([]);
+  await assert.rejects(runScenarioSource({ ...base, baseUrl: "https://api.example.com", source: yaml, fetch: none.impl }), /허용/);
+  assert.equal(none.calls.length, 0);
+  const allowed = server([json({ token: "t" }), json({ name: "사과" })]);
+  assert.equal((await runScenarioSource({ ...base, baseUrl: "https://api.example.com", allowHosts: ["api.example.com"], source: yaml, fetch: allowed.impl })).ok, true);
+  const redirect = server([() => new Response(null, { status: 302, headers: { location: "https://evil.test/x" } })]);
+  const result = await runScenarioSource({ ...base, source: yaml, fetch: redirect.impl });
+  assert.equal(result.ok, false); assert.equal(redirect.calls.length, 1);
+});
+
+test("missing globals and unknown APIs are reported before any request is sent", async () => {
+  const none = server([]);
+  const noLogin = yaml.replace(/  - name: 로그인[\s\S]*?(?=  - name: 상품)/, "");
+  const result = await runScenarioSource({ ...base, source: noLogin, fetch: none.impl });
+  assert.equal(result.ok, false); assert.match(result.report, /token/); assert.equal(none.calls.length, 0);
+  const unknown = await runScenarioSource({ ...base, source: yaml.replace("GET /items/{n}", "GET /nope"), fetch: none.impl });
+  assert.match(unknown.report, /GET \/nope/); assert.equal(none.calls.length, 0);
+});
+
+test("globals and inputs from the command line are typed by their declaration", async () => {
+  const { impl, calls } = server([json({ name: "사과" })]);
+  const source = `name: 입력
+server: api
+auth: globals.token
+steps:
+  - api: GET /items/{n}
+    inputs: [{ name: n, type: number }]
+    pathParams: { n: "{{inputs.n}}" }
+`;
+  const result = await runScenarioSource({ ...base, source, fetch: impl, globals: { token: "g" }, inputs: { n: "7" } });
+  assert.equal(result.ok, true, result.report); assert.equal(calls[0].url, "http://localhost:8080/items/7"); assert.equal(calls[0].headers.get("authorization"), "Bearer g");
+  const missing = await runScenarioSource({ ...base, source, fetch: server([]).impl, globals: { token: "g" } });
+  assert.equal(missing.ok, false); assert.match(missing.report, /n/);
+});
+
+test("cookies from one response are sent on the next request to the same host", async () => {
+  const { impl, calls } = server([() => new Response("{}", { headers: { "set-cookie": "sid=xyz; Path=/; HttpOnly" } }), json({})]);
+  const source = `name: 쿠키\nserver: api\nsteps:\n  - api: POST /login\n    body: { id: a }\n  - api: GET /me\n`;
+  assert.equal((await runScenarioSource({ ...base, source, fetch: impl })).ok, true);
+  assert.equal(calls[1].headers.get("cookie"), "sid=xyz");
+});
