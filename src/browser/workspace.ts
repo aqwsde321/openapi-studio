@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiRunner } from "../core/execution";
-import { GlobalStore } from "../core/variables";
+import { GlobalStore, atPointer } from "../core/variables";
 import { parseScenario, stringifyScenario, scenarioSchema, scenarioStepInputs, type Json, type Scenario } from "../core/shared/scenario";
 import type { ApiCatalog, ApiTestingBridge, ApiScenarioPreview, ApiScenarioResult, ApiScenarioInputRequest, ApiScenarioInputSubmission, SavedApiScenario, ApiResponse, ApiSidebarMetadata } from "../core/shared/workspace";
 import { docInputFromRequest } from "../core/shared/doc-inputs";
@@ -84,6 +84,7 @@ export class BrowserWorkspace {
         projectId: this.config.scope.projectId, environment: this.config.scope.environmentId,
         servers: { [this.config.scope.serverId]: { baseUrl: this.config.baseUrl } }, inputs,
         signal: controller.signal, credentials: this.config.credentials, runId: crypto.randomUUID(),
+        resolveRef: ref => ref.startsWith("#/") && this.catalog.spec !== undefined ? atPointer(this.catalog.spec, ref.slice(1)) : undefined,
         resolveOperation: (_server, api) => {
           const op = this.catalog.operations.filter(op => "operationId" in api ? op.operationId === api.operationId : op.method === api.method && op.path === api.path);
           if (op.length !== 1) throw new Error("API 명세가 변경되었습니다");

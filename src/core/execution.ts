@@ -21,6 +21,8 @@ export type RunOptions = {
   onResponse?: (response: { headers: Record<string, string>; body: Json }, stepId: string) => void;
   onVariables?: (variables: Variables) => void;
   onProgress?: (progress: { completed: number; total: number; currentId: string | null; steps: StepResult[] }) => void;
+  /** Resolves a `#/…` reference inside the spec so nested schemas can be checked. */
+  resolveRef?: (ref: string) => Json | undefined;
   resolveOperation?: (server: string, api: Scenario["steps"][number]["api"]) => { method: string; path: string; bodySchema?: Json; parameters?: Array<{ name: string; location: string; type: string; style?: string; explode?: boolean }> };
 };
 
@@ -38,18 +40,56 @@ function jsonType(value: unknown): string {
   return typeof value;
 }
 
-function schemaType(value: unknown): string | undefined {
-  const node = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-  if (typeof node.type === "string") return node.type;
-  if (node.properties && typeof node.properties === "object" && !Array.isArray(node.properties)) return "object";
-  const alternatives = [...(Array.isArray(node.oneOf) ? node.oneOf : []), ...(Array.isArray(node.anyOf) ? node.anyOf : [])]
-    .map(schemaType).filter((type): type is string => Boolean(type));
-  return alternatives.length > 0 && new Set(alternatives).size === 1 ? alternatives[0] : undefined;
+type SchemaNode = Record<string, unknown>;
+const isRecord = (value: unknown): value is SchemaNode => value !== null && typeof value === "object" && !Array.isArray(value);
+type RefResolver = (ref: string) => Json | undefined;
+
+/** Follows `$ref` chains (bounded) so a schema node can be read; unresolvable nodes impose nothing. */
+function schemaNode(raw: unknown, resolveRef: RefResolver | undefined): SchemaNode {
+  let node = raw;
+  for (let hops = 0; isRecord(node) && typeof node.$ref === "string"; hops++) {
+    const target = hops < 20 ? resolveRef?.(node.$ref) : undefined;
+    if (target === undefined) return {};
+    node = target;
+  }
+  return isRecord(node) ? node : {};
 }
 
-function matchesSchemaType(value: unknown, expected: string, schema: unknown): boolean {
-  if (value === null && schema && typeof schema === "object" && !Array.isArray(schema) && (schema as Record<string, unknown>).nullable === true) return true;
-  return expected === "integer" ? typeof value === "number" && Number.isInteger(value) : jsonType(value) === expected;
+/** `allOf` parts are merged into one node: every part's properties and required fields apply. */
+function flatSchema(raw: unknown, resolveRef: RefResolver | undefined, depth = 0): SchemaNode {
+  const node = schemaNode(raw, resolveRef);
+  if (!Array.isArray(node.allOf) || depth > 8) return node;
+  const { allOf, ...own } = node;
+  const merged: SchemaNode = {};
+  const properties: SchemaNode = {};
+  const required = new Set<string>();
+  for (const part of [...allOf, own]) {
+    const flat = flatSchema(part, resolveRef, depth + 1);
+    Object.assign(properties, isRecord(flat.properties) ? flat.properties : {});
+    for (const field of Array.isArray(flat.required) ? flat.required : []) if (typeof field === "string") required.add(field);
+    for (const key of ["type", "enum", "items", "nullable", "oneOf", "anyOf"]) if (flat[key] !== undefined) merged[key] = flat[key];
+  }
+  return { ...merged, ...(Object.keys(properties).length ? { properties } : {}), required: [...required] };
+}
+
+/** The JSON types a schema allows; undefined when it does not pin them down (oneOf/anyOf with different types, no type). */
+function allowedTypes(node: SchemaNode, resolveRef: RefResolver | undefined, depth = 0): string[] | undefined {
+  let types: string[] | undefined;
+  if (typeof node.type === "string") types = [node.type];
+  else if (Array.isArray(node.type)) types = node.type.filter((type): type is string => typeof type === "string");
+  else if (isRecord(node.properties)) types = ["object"];
+  else if (node.items !== undefined) types = ["array"];
+  else if (depth < 4) {
+    const alternatives = [...(Array.isArray(node.oneOf) ? node.oneOf : []), ...(Array.isArray(node.anyOf) ? node.anyOf : [])]
+      .map(option => allowedTypes(flatSchema(option, resolveRef), resolveRef, depth + 1));
+    if (alternatives.length && alternatives.every(option => option?.length === 1) && new Set(alternatives.map(option => option![0])).size === 1) types = alternatives[0];
+  }
+  if (!types?.length) return undefined;
+  return node.nullable === true && !types.includes("null") ? [...types, "null"] : types;
+}
+
+function matchesType(value: unknown, type: string): boolean {
+  return type === "integer" ? typeof value === "number" && Number.isInteger(value) : jsonType(value) === type;
 }
 
 function requestBindingHint(scenario: Scenario, field: string, value: unknown): string {
@@ -64,32 +104,44 @@ function requestBindingHint(scenario: Scenario, field: string, value: unknown): 
   return ` 현재 응답 연결 경로는 '${parent || "전체 응답"}'입니다. 응답 JSON의 '${field}' 키('${suggested}')를 선택하세요.`;
 }
 
-function validateRequestBody(scenario: Scenario, index: number, body: Json | undefined, bodySchema: Json | undefined): void {
+/**
+ * Checks a request body against its schema before anything is sent: types, required fields (read-only ones
+ * are filled in by the server), enums, and everything nested in objects and arrays. oneOf/anyOf are only
+ * checked when every option has the same type, so a valid body is never rejected on a guess.
+ */
+function validateRequestBody(scenario: Scenario, index: number, body: Json | undefined, bodySchema: Json | undefined, resolveRef?: RefResolver): void {
   if (body === undefined || bodySchema === undefined) return;
-  const schema = bodySchema && typeof bodySchema === "object" && !Array.isArray(bodySchema) ? bodySchema as Record<string, unknown> : {};
-  const expectedBodyType = schemaType(schema);
-  if (expectedBodyType && expectedBodyType !== "object" && !matchesSchemaType(body, expectedBodyType, schema))
-    throw new RequestValueError(`요청 본문 형식 오류: 명세는 ${expectedBodyType}인데 현재 ${jsonType(body)}입니다.`);
-  if (expectedBodyType !== "object" || !body || typeof body !== "object" || Array.isArray(body)) return;
-  const properties = schema.properties && typeof schema.properties === "object" && !Array.isArray(schema.properties) ? schema.properties as Record<string, unknown> : {};
-  const required = Array.isArray(schema.required) ? schema.required.filter((key): key is string => typeof key === "string") : [];
-  const requestBody = body as Record<string, Json>;
-  for (const field of required) {
-    const fieldSchema = properties[field];
-    if (fieldSchema && typeof fieldSchema === "object" && !Array.isArray(fieldSchema) && (fieldSchema as Record<string, unknown>).readOnly === true) continue;
-    if (!Object.hasOwn(requestBody, field)) throw new RequestValueError(`필수 요청값 누락: body.${field}`);
-  }
-  for (const [field, rawSchema] of Object.entries(properties)) {
-    if (!Object.hasOwn(requestBody, field)) continue;
-    const expected = schemaType(rawSchema);
-    if (!expected) continue;
-    const actual = jsonType(requestBody[field]);
-    const valid = matchesSchemaType(requestBody[field], expected, rawSchema);
-    if (!valid) {
-      const hint = requestBindingHint(scenario, field, scenario.steps[index].request.body && typeof scenario.steps[index].request.body === "object" && !Array.isArray(scenario.steps[index].request.body) ? (scenario.steps[index].request.body as Record<string, unknown>)[field] : undefined);
-      throw new RequestValueError(`요청값 형식 오류: body.${field}는 ${expected}이어야 하지만 현재 ${actual}입니다.${hint}`);
+  const templateBody = scenario.steps[index].request.body;
+  const check = (path: string, value: Json, rawSchema: unknown, hint = ""): void => {
+    const node = flatSchema(rawSchema, resolveRef);
+    const types = allowedTypes(node, resolveRef);
+    if (types && !types.some(type => matchesType(value, type))) {
+      const expected = types.filter(type => type !== "null").join(" 또는 ") || "null";
+      throw new RequestValueError(path === "body"
+        ? `요청 본문 형식 오류: 명세는 ${expected}인데 현재 ${jsonType(value)}입니다.`
+        : `요청값 형식 오류: ${path}는 ${expected}이어야 하지만 현재 ${jsonType(value)}입니다.${hint}`);
     }
-  }
+    if (value === null) return;
+    if (Array.isArray(node.enum) && !node.enum.some(option => isDeepStrictEqual(option as Json, value)))
+      throw new RequestValueError(`요청값 오류: ${path}는 ${node.enum.map(option => JSON.stringify(option)).join(", ")} 중 하나여야 합니다.`);
+    if (Array.isArray(value)) {
+      if (node.items !== undefined) value.forEach((item, position) => check(`${path}[${position}]`, item, node.items));
+      return;
+    }
+    if (typeof value !== "object") return;
+    const properties = isRecord(node.properties) ? node.properties : {};
+    for (const field of Array.isArray(node.required) ? node.required : []) {
+      if (typeof field !== "string" || Object.hasOwn(value, field)) continue;
+      if (schemaNode(properties[field], resolveRef).readOnly === true) continue;
+      throw new RequestValueError(`필수 요청값 누락: ${path}.${field}`);
+    }
+    for (const [field, fieldSchema] of Object.entries(properties)) {
+      if (!Object.hasOwn(value, field)) continue;
+      const fieldHint = path === "body" ? requestBindingHint(scenario, field, isRecord(templateBody) ? templateBody[field] : undefined) : "";
+      check(`${path}.${field}`, (value as Record<string, Json>)[field], fieldSchema, fieldHint);
+    }
+  };
+  check("body", body, bodySchema);
 }
 
 function readBinding(binding: ValueBinding, requests: Map<string, RequestSnapshot>, responses: Map<string, ResponseSnapshot>): Json | undefined {
@@ -252,7 +304,7 @@ export class ApiRunner {
           };
           options.onRequest?.(requestTrace, step.id);
           if ((req.body !== undefined || multipart) && /^(GET|HEAD)$/i.test(api.method)) throw new RequestValueError(`${api.method.toUpperCase()} 요청에는 본문을 보낼 수 없습니다. 단계의 요청 본문을 제거하세요.`);
-          validateRequestBody(scenario, index, req.body, "bodySchema" in api ? api.bodySchema : undefined);
+          validateRequestBody(scenario, index, req.body, "bodySchema" in api ? api.bodySchema : undefined, options.resolveRef);
           const signal = AbortSignal.any([AbortSignal.timeout(options.timeoutMs ?? 30_000), ...(options.signal ? [options.signal] : [])]);
           const response = await fetch(url, { method: api.method, headers, body: multipart?.body ?? (req.body === undefined ? undefined : JSON.stringify(req.body)), signal, credentials: options.credentials ?? "same-origin", redirect: "follow" });
           httpStatus = response.status;
