@@ -1,0 +1,66 @@
+name: 상품 등록·수정·재고·삭제
+description: 상품 하나의 생애를 따라가며 검증 실패와 재고 부족 응답도 확인합니다.
+server: backend
+auth: globals.accessToken
+onFailure: stop
+steps:
+  - name: 로그인
+    api: POST /api/auth/login
+    auth: none
+    body: { username: demo, password: demo1234 }
+    extract:
+      - { pointer: /accessToken, target: globals.accessToken }
+  - name: 상품 등록
+    api: POST /api/products
+    body:
+      name: 시나리오 상품
+      description: 시나리오로 만든 상품
+      price: 15000
+      category: FOOD
+      stock: 3
+      tags: [시나리오, 데모]
+    expect:
+      - { source: status, operator: equals, value: 201 }
+      - { source: header, header: Location, operator: exists }
+  - name: 가격 수정
+    api: PUT /api/products/{id}
+    pathParams:
+      id: "{{steps.2.response.body./id}}"
+    body:
+      name: 시나리오 상품(수정)
+      price: 17000
+      category: FOOD
+      stock: 3
+    expect:
+      - { source: body, pointer: /price, operator: equals, value: 17000 }
+  - name: 재고 전부 차감
+    api: PATCH /api/products/{id}/stock
+    pathParams:
+      id: "{{steps.2.response.body./id}}"
+    body:
+      delta: -3
+    expect:
+      - { source: body, pointer: /stock, operator: equals, value: 0 }
+  - name: 재고 부족 (409 기대)
+    api: PATCH /api/products/{id}/stock
+    pathParams:
+      id: "{{steps.2.response.body./id}}"
+    body:
+      delta: -1
+    expect:
+      - { source: status, operator: equals, value: 409 }
+  - name: 리뷰 작성
+    api: POST /api/products/{id}/reviews
+    pathParams:
+      id: "{{steps.2.response.body./id}}"
+    body:
+      rating: 5
+      comment: 시나리오에서 남긴 리뷰
+    expect:
+      - { source: status, operator: equals, value: 201 }
+  - name: 삭제
+    api: DELETE /api/products/{id}
+    pathParams:
+      id: "{{steps.2.response.body./id}}"
+    expect:
+      - { source: status, operator: equals, value: 204 }

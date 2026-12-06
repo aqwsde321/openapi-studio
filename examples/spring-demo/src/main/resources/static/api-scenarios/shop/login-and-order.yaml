@@ -1,0 +1,51 @@
+name: 로그인 후 상품 주문(카드)
+description: 로그인해 토큰을 저장하고, 상품을 골라 카드로 주문한 뒤 조회하고 취소합니다.
+server: backend
+auth: globals.accessToken
+steps:
+  - name: 로그인
+    api: POST /api/auth/login
+    auth: none
+    body:
+      username: demo
+      password: demo1234
+    extract:
+      - { pointer: /accessToken, target: globals.accessToken }
+    expect:
+      - { source: status, operator: equals, value: 200 }
+      - { source: body, pointer: /user/role, operator: equals, value: USER }
+  - name: 책 목록(저렴한 순)
+    api: GET /api/products
+    query:
+      category: BOOK
+      sort: PRICE_ASC
+      size: 3
+    expect:
+      - { source: body, pointer: /items/0/id, operator: exists }
+  - name: 주문 생성
+    api: POST /api/orders
+    body:
+      customerId: c-1
+      items:
+        - productId: "{{steps.2.response.body./items/0/id}}"
+          quantity: 2
+      payment:
+        type: CARD
+        cardNumber: "4111111111111111"
+        installments: 3
+      memo: 문 앞에 놓아주세요
+    expect:
+      - { source: status, operator: equals, value: 201 }
+      - { source: body, pointer: /status, operator: equals, value: PAID }
+  - name: 주문 조회
+    api: GET /api/orders/{id}
+    pathParams:
+      id: "{{steps.3.response.body./id}}"
+    expect:
+      - { source: body, pointer: /payment/type, operator: equals, value: CARD }
+  - name: 주문 취소
+    api: POST /api/orders/{id}/cancel
+    pathParams:
+      id: "{{steps.3.response.body./id}}"
+    expect:
+      - { source: body, pointer: /status, operator: equals, value: CANCELLED }

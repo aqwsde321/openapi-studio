@@ -36,7 +36,7 @@ export function RequestAuthPanel({ scope, bridge }: { scope: ApiScope; bridge: A
   const unchanged = !newToken && choice === active;
   return <section className="api-auth-panel">
     <div className={`api-auth-status${active ? " is-connected" : ""}`} role="status">
-      {active ? <span>연결됨 · <code>{active}</code></span> : <span>연결된 토큰 없음</span>}
+      {active ? <span>연결됨 · <code>{active}</code></span> : <span>연결된 토큰 없음 · 아래에서 고르고 연결을 누르세요</span>}
       {active && <button type="button" disabled={busy} onClick={() => void perform(() => bridge.setRequestAuth(scope, null))}>연결 해제</button>}
     </div>
     {active && !strings.some(v => v.name === active) && <p className="api-warning">연결된 전역변수가 없거나 문자열이 아니어서 요청이 차단됩니다.</p>}

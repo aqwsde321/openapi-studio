@@ -58,7 +58,7 @@ export function GlobalVariablesPanel({ scope, bridge, targetName = "", targetReq
   return <section className="api-globals-panel">
     <h2>전역변수</h2>
     {/* One note for both sections instead of repeating it under each. */}
-    <p className="api-globals-note">이 백엔드의 API·시나리오가 함께 씁니다. <strong>현재 브라우저에 저장</strong>됩니다.</p>
+    <p className="api-globals-note">API 문서와 시나리오가 함께 쓰며 <strong>이 브라우저에만 저장</strong>됩니다.</p>
     <header className="api-globals-section-heading"><h3>전역변수 <small aria-live="polite">{query.trim() ? `${visibleVariables.length}개 / ${variables.length}개` : `${variables.length}개`}</small></h3>
       <span className="api-globals-heading-actions">
         {(variables.length > 0 || formOpen) && <button type="button" aria-pressed={showValues} onClick={toggleValues}>{showValues ? "값 숨기기" : "값 보기"}</button>}
@@ -83,7 +83,7 @@ export function GlobalVariablesPanel({ scope, bridge, targetName = "", targetReq
       <div className="api-actions"><button className="api-primary" disabled={!envNames.length || Boolean(envError)}>일괄 저장</button><button type="button" onClick={() => { setEnvOpen(false); setEnvSource(""); }}>취소</button></div>
     </fieldset></form>}
     {envNotice && <p role="status">{envNotice}</p>}
-    {variables.length > 0 && <div className="api-global-list-tools">
+    {variables.length >= 5 && <div className="api-global-list-tools">
       <label className="api-global-search">변수 검색<input aria-label="전역변수 검색" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="이름으로 검색" /></label>
     </div>}
     {variables.length === 0 && !formOpen && <p className="api-globals-empty">저장된 변수가 없습니다.</p>}

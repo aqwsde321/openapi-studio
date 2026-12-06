@@ -3,8 +3,9 @@ import SwaggerUI from "swagger-ui-react";
 import type { ApiCatalog, ApiDocInput, ApiScope, ApiTestingBridge } from "../../../../core/shared/workspace";
 import type { OnRunAction } from "../../../shared/model/run-action";
 import { type SwaggerSystem, type Selection } from "../model/swagger-types";
-import { applyDeepLink, handleSwaggerClick } from "../lib/swagger-deep-link";
-import { buildSpec } from "../lib/swagger-request";
+import { applyDeepLink, handleSwaggerClick, withoutDeepLink } from "../lib/swagger-deep-link";
+import { buildSpec, tagNames } from "../lib/swagger-request";
+import { shouldExpandTags } from "../lib/auto-expand";
 import { submitMethods, createSwaggerPlugin } from "./swagger-plugin";
 
 const StableSwaggerUI = memo(SwaggerUI);
@@ -51,7 +52,10 @@ export function ApiDocumentation({ catalog, scope, bridge, baseUrl, busy, onBusy
   const plugin = useMemo(() => createSwaggerPlugin({ catalogRef, baseUrlRef, bridgeRef, scopeRef, systemRef, selectedRef, busyRef, publishSelection, setBusy: onBusy, docInputsRef }), []);
   const plugins = useMemo(() => [plugin], [plugin]);
   const onComplete = useMemo(() => (value: unknown) => {
-    systemRef.current = value as SwaggerSystem;
+    const system = systemRef.current = value as SwaggerSystem;
+    const current = catalogRef.current;
+    if (current && shouldExpandTags(current.operations.length))
+      withoutDeepLink(() => { for (const tag of tagNames(system, current)) system.layoutActions.show(["operations-tag", tag], true); });
     applyDeepLink(systemRef.current, window.location.hash);
   }, []);
   const spec = useMemo(() => catalog ? buildSpec(catalog, baseUrl) : undefined, [baseUrl, catalog]);

@@ -1,0 +1,37 @@
+name: 오래 걸리는 리포트 작업
+description: 8초 걸리는 작업을 시작하고 진행률을 확인한 뒤 취소합니다. 실행 중 표시를 확인하기 좋습니다.
+server: backend
+auth: globals.accessToken
+steps:
+  - name: 로그인
+    api: POST /api/auth/login
+    auth: none
+    body: { username: demo, password: demo1234 }
+    extract:
+      - { pointer: /accessToken, target: globals.accessToken }
+  - name: 리포트 시작
+    api: POST /api/jobs/reports
+    body:
+      durationSeconds: 8
+      format: PDF
+    expect:
+      - { source: status, operator: equals, value: 202 }
+      - { source: body, pointer: /status, operator: equals, value: RUNNING }
+  - name: 느린 응답 (5초 대기)
+    api: GET /api/system/slow
+    query:
+      seconds: 5
+    expect:
+      - { source: body, pointer: /waitedSeconds, operator: equals, value: 5 }
+  - name: 진행률 확인
+    api: GET /api/jobs/{id}
+    pathParams:
+      id: "{{steps.2.response.body./id}}"
+    expect:
+      - { source: body, pointer: /progress, operator: exists }
+  - name: 작업 취소
+    api: DELETE /api/jobs/{id}
+    pathParams:
+      id: "{{steps.2.response.body./id}}"
+    expect:
+      - { source: status, operator: equals, value: 204 }

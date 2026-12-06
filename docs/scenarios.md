@@ -79,7 +79,7 @@ steps:
         value: 200
 ```
 
-최상위 필드는 `name`, `description`, `server`, `auth`, `onFailure`, `environments`, `steps`, 선택적 `id`만 지원합니다. 보통 `id`는 생략합니다. 프로젝트 목록의 항목은 파일 URL로 식별되므로 같은 이름의 파일도 서로 덮어쓰지 않습니다. 파일 이름을 바꾸면 새 항목으로 취급합니다.
+최상위 필드는 `name`, `description`, `server`, `auth`, `onFailure`, `steps`, 선택적 `id`만 지원합니다. 보통 `id`는 생략합니다. 프로젝트 목록의 항목은 파일 URL로 식별되므로 같은 이름의 파일도 서로 덮어쓰지 않습니다. 파일 이름을 바꾸면 새 항목으로 취급합니다.
 
 - `name`: 필수. 목록에서 구분하기 쉬운 업무 흐름 이름입니다.
 - `server`: 보통 `backend`를 씁니다. 단계마다 지정할 수도 있지만 Studio는 한 백엔드만 지원합니다.

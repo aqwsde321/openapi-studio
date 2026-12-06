@@ -1,0 +1,32 @@
+name: 헤더·에코·상태 코드
+description: 요청 헤더가 그대로 돌아오는지, 임의 JSON이 에코되는지, 원하는 상태 코드가 오는지 확인합니다.
+server: backend
+auth: globals.accessToken
+onFailure: continue
+steps:
+  - name: 로그인
+    api: POST /api/auth/login
+    auth: none
+    body: { username: demo, password: demo1234 }
+    extract:
+      - { pointer: /accessToken, target: globals.accessToken }
+  - name: 헤더 확인
+    api: GET /api/system/headers
+    headers:
+      X-Trace-Id: trace-from-scenario
+      Accept-Language: ko-KR
+    expect:
+      - { source: body, pointer: /traceId, operator: equals, value: trace-from-scenario }
+  - name: 에코
+    api: POST /api/system/echo
+    body:
+      hello: world
+      list: [1, 2, 3]
+    expect:
+      - { source: body, pointer: /body/list/2, operator: equals, value: 3 }
+  - name: 418 상태 코드
+    api: GET /api/system/status/{code}
+    pathParams:
+      code: 418
+    expect:
+      - { source: status, operator: equals, value: 418 }

@@ -48,6 +48,8 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
   const filtered = useMemo(() => filterScenarios(scenarios, query, baseUrl), [scenarios, query, baseUrl]);
   const catalogs = useMemo(() => ({ [scope.serverId]: workspace.catalog }), [scope.serverId, workspace.catalog]);
   const serverNames = useMemo(() => Object.fromEntries(project.servers.map(server => [server.id, server.name])), [project.servers]);
+  // Nothing to choose between yet: open the first scenario so the screen is never an empty prompt.
+  useEffect(() => { if (!selectedId && scenarios.length) onSelect(scenarios[0].id); }, [selectedId, scenarios, onSelect]);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => {
     setInputs({}); setError(""); setNotice("");
@@ -91,14 +93,14 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
       <input aria-label="시나리오 검색" placeholder="이름·그룹·설명·API 검색" value={query} disabled={busy} onChange={event => setQuery(event.target.value)} />
       <section className="api-sidebar-section">
         <header><button type="button" className="api-sidebar-section-toggle" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}><span className="api-sidebar-section-label">시나리오<small>{filtered.items.length}{filtered.items.length !== scenarios.length ? ` / ${scenarios.length}` : ""}</small></span><Icon name="expand_more" size={16} className="api-sidebar-chevron" /></button><button type="button" className="studio-refresh" aria-label="시나리오 새로고침" title="서버에 반영된 시나리오를 다시 불러옵니다" disabled={busy || refreshing || !workspace.config.scenariosUrl} aria-busy={refreshing} onClick={() => void refresh()}><Icon name="refresh" size={17} /></button></header>
-        {expanded && <ScenarioSidebarTree kind="scenario" expandAll={Boolean(query.trim())} items={filtered.items} reasons={filtered.reasons} selectedId={selectedId} disabled={busy} onSelect={item => onSelect(item.id)} />}
+        {expanded && <ScenarioSidebarTree kind="scenario" expandAll={Boolean(query.trim())} items={filtered.items} reasons={filtered.reasons} selectedId={selectedId} disabled={busy} onSelect={item => { onSelect(item.id); if (window.matchMedia?.("(max-width: 800px)").matches) setExpanded(false); }} />}
       </section>
 
     </aside>
     {current ? <ScenarioDetail key={current.id} saved={current} preview={preview} snapshot={selectedSnapshot} catalogs={catalogs} serverNames={serverNames} inputs={inputs} busy={busy} checking={checking} running={running} progress={progress} error={error} notice={notice}
       onInput={(name, value) => setInputs(previous => ({ ...previous, [name]: value }))} onRun={() => void run()} onStop={() => workspace.cancel()}
       onRecheck={() => setRevision(value => value + 1)} />
-      : <article className="api-request-panel api-scenario-detail"><div className="api-empty"><h3>{scenarios.length ? "시나리오를 고르세요" : "연결된 시나리오가 없습니다."}</h3><p>목록에서 고르면 실행 흐름과 최근 결과를 여기서 봅니다.</p>{!scenarios.length && <p>연결할 시나리오 목록이 있는지 확인해 주세요.</p>}</div>{error && <p className="api-warning" role="alert">{error}</p>}</article>}
+      : <article className="api-request-panel api-scenario-detail"><div className="api-empty"><h3>{scenarios.length ? "시나리오를 고르세요" : "연결된 시나리오가 없습니다."}</h3><p>목록에서 고르면 실행 흐름과 최근 결과를 여기서 봅니다.</p>{!scenarios.length && <p>AI가 만든 YAML을 <code>index.json</code>에 등록하고 <code>scenarios-url</code>로 연결하면 여기에 나타납니다. 작성법은 docs/scenarios.md를 참고하세요.</p>}</div>{error && <p className="api-warning" role="alert">{error}</p>}</article>}
     <ResizeHandle label="시나리오 목록 폭" container={columns} min={200} max={0.45} onChange={setWidth} />
 
   </div>;

@@ -1,0 +1,41 @@
+name: 오류 응답 확인(인증·검증·권한)
+description: 일부러 잘못된 요청을 보내 401·400·403이 문서대로 오는지 확인합니다.
+server: backend
+onFailure: continue
+steps:
+  - name: 잘못된 비밀번호 (401 기대)
+    api: POST /api/auth/login
+    auth: none
+    body: { username: demo, password: wrong }
+    expect:
+      - { source: status, operator: equals, value: 401 }
+  - name: 로그인
+    api: POST /api/auth/login
+    auth: none
+    body: { username: demo, password: demo1234 }
+    extract:
+      - { pointer: /accessToken, target: globals.accessToken }
+  - name: 검증 실패 (400 기대)
+    api: POST /api/products
+    auth: globals.accessToken
+    body:
+      name: x
+      price: -1
+      category: BOOK
+      stock: 0
+    expect:
+      - { source: status, operator: equals, value: 400 }
+  - name: 일반 계정으로 고객 삭제 (403 기대)
+    api: DELETE /api/customers/{id}
+    auth: globals.accessToken
+    pathParams:
+      id: c-3
+    expect:
+      - { source: status, operator: equals, value: 403 }
+  - name: 없는 상품 (404 기대)
+    api: GET /api/products/{id}
+    auth: globals.accessToken
+    pathParams:
+      id: p-9999
+    expect:
+      - { source: status, operator: equals, value: 404 }

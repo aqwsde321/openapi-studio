@@ -42,7 +42,7 @@ test("Swagger multi-group operation links survive reload", async ({ page }) => {
     await route.fulfill({ json: spec });
   });
   await page.goto("/");
-  await page.locator('.opblock-tag[data-tag="공통"]').click();
+  // A small spec starts with its tags open, so the group's operation is already listed.
   const block = page.locator('.opblock[data-studio-deep-link-tag="공통"]');
   await block.locator(".opblock-summary-control").click();
   await expect(block).toHaveClass(/is-open/);

@@ -1,0 +1,44 @@
+name: 결제 수단별 주문(이체·포인트)
+description: 결제 수단 type에 따라 주문 상태가 달라지는 것을 확인합니다. (oneOf 요청 본문)
+server: backend
+auth: globals.accessToken
+steps:
+  - name: 로그인
+    api: POST /api/auth/login
+    auth: none
+    body: { username: demo, password: demo1234 }
+    extract:
+      - { pointer: /accessToken, target: globals.accessToken }
+  - name: 계좌이체 주문 (입금 대기)
+    api: POST /api/orders
+    body:
+      customerId: c-2
+      items:
+        - { productId: p-5, quantity: 1 }
+      payment:
+        type: BANK_TRANSFER
+        bank: 국민
+        accountHolder: 김영희
+    expect:
+      - { source: status, operator: equals, value: 201 }
+      - { source: body, pointer: /status, operator: equals, value: PENDING }
+  - name: 포인트 주문 (즉시 결제)
+    api: POST /api/orders
+    body:
+      customerId: c-2
+      items:
+        - { productId: p-8, quantity: 3 }
+      payment:
+        type: POINT
+        points: 5000
+    expect:
+      - { source: body, pointer: /status, operator: equals, value: PAID }
+  - name: 주문 목록(결제 완료만)
+    api: GET /api/orders
+    query:
+      status: PAID
+      customerId: c-2
+    headers:
+      X-Request-Id: scenario-payment
+    expect:
+      - { source: header, header: X-Request-Id, operator: equals, value: scenario-payment }

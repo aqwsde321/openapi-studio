@@ -1,0 +1,37 @@
+name: 파일 업로드·내려받기
+description: multipart로 파일을 올리고 목록과 다운로드까지 확인합니다.
+server: backend
+auth: globals.accessToken
+steps:
+  - name: 로그인
+    api: POST /api/auth/login
+    auth: none
+    body: { username: demo, password: demo1234 }
+    extract:
+      - { pointer: /accessToken, target: globals.accessToken }
+  - name: 파일 업로드
+    api: POST /api/files
+    multipart:
+      - kind: file
+        name: file
+        file:
+          name: memo.txt
+          type: text/plain
+          source: { kind: generated, format: txt, size: 2048 }
+      - { kind: text, name: description, value: 시나리오 업로드 }
+      - { kind: text, name: tags, value: 데모 }
+    expect:
+      - { source: status, operator: equals, value: 201 }
+      - { source: body, pointer: /size, operator: equals, value: 2048 }
+  - name: 파일 정보
+    api: GET /api/files/{id}
+    pathParams:
+      id: "{{steps.2.response.body./id}}"
+    expect:
+      - { source: body, pointer: /filename, operator: equals, value: memo.txt }
+  - name: 내려받기
+    api: GET /api/files/{id}/download
+    pathParams:
+      id: "{{steps.2.response.body./id}}"
+    expect:
+      - { source: status, operator: equals, value: 200 }

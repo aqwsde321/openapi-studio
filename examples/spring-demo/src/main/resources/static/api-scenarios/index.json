@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "scenarios": [
+    { "file": "shop/login-and-order.yaml", "groupPath": ["쇼핑"], "tags": ["주문"] },
+    { "file": "shop/payment-types.yaml", "groupPath": ["쇼핑"], "tags": ["결제"] },
+    { "file": "shop/product-crud.yaml", "groupPath": ["쇼핑"], "tags": ["상품"] },
+    { "file": "shop/file-upload.yaml", "groupPath": ["쇼핑"], "tags": ["파일"] },
+    { "file": "ops/long-report-job.yaml", "groupPath": ["운영", "오래 걸리는 작업"], "tags": ["지연"] },
+    { "file": "ops/headers-and-echo.yaml", "groupPath": ["운영"], "tags": ["헤더"] },
+    { "file": "errors/auth-and-validation-errors.yaml", "groupPath": ["오류 확인"], "tags": ["오류"] }
+  ]
+}

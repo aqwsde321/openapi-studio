@@ -1,0 +1,15 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: shop-demo
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  jackson:
+    default-property-inclusion: non_null
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  default-produces-media-type: application/json
