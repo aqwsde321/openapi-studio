@@ -18,7 +18,7 @@
 .openapi-studio .studio-tabs button[role=tab] { position:relative; display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; padding:10px 2px 12px; border:0; border-radius:0; background:transparent; color:#6b7787; font-size:13px; font-weight:500; }
 .openapi-studio .studio-tabs button[aria-selected=true] { color:#195caa; font-weight:650; }
 .openapi-studio .studio-tabs button[aria-selected=true]::after { content:""; position:absolute; bottom:-1px; left:0; right:0; height:2px; background:#2563a6; border-radius:2px 2px 0 0; }
-.openapi-studio .studio-tabs small { display:inline-flex; align-items:center; justify-content:center; min-width:19px; padding:0 5px; border-radius:5px; background:#f0f3f7; color:#758297; font-size:10px; }
+.openapi-studio .studio-tabs small { display:inline-flex; align-items:center; justify-content:center; min-width:19px; padding:0 5px; border-radius:5px; background:#f0f3f7; color:#758297; font-size:11px; }
 .openapi-studio .studio-tabs button[aria-selected=true] small { color:#2563a6; background:#eaf2ff; }
 .openapi-studio .studio-tabs > button:not([role=tab]) { margin-left:auto; }
 .openapi-studio .studio-scenarios { border-top:0; }
@@ -147,19 +147,19 @@
 .openapi-studio .api-scn-step-meta,
 .openapi-studio .api-scn-step-fail,
 .openapi-studio .api-scn-steps-count,
-.openapi-studio .api-scn-steps-meta { color: var(--studio-muted); font-size: 12.5px; }
+.openapi-studio .api-scn-steps-meta { color: var(--studio-muted); font-size:13px; }
 .openapi-studio .api-scn-step-index { font-size: 13px; }
 .openapi-studio .api-scn-step.is-passed .api-scn-step-index { font-size: 18px; font-weight: 700; line-height: 1; }
 .openapi-studio .api-scn-step-head .api-method { white-space: nowrap; padding-left: 2px; padding-right: 2px; letter-spacing: 0; }
 .openapi-studio .api-globals-note,
 .openapi-studio .api-globals-panel .api-field-help,
-.openapi-studio .api-auth-note { color: var(--studio-muted); font-size: 12.5px; }
+.openapi-studio .api-auth-note { color: var(--studio-muted); font-size:13px; }
 .openapi-studio .api-sidebar-folder > summary { font-size: 13px; color: #18222e; }
 .openapi-studio .api-sidebar-folder > summary small { color: var(--studio-muted); font-size: 12px; }
 .openapi-studio .studio-header .studio-endpoint,
-.openapi-studio .studio-header .studio-server { color: var(--studio-muted); font-size: 12.5px; }
+.openapi-studio .studio-header .studio-server { color: var(--studio-muted); font-size:13px; }
 .openapi-studio .studio-header .studio-server select { font-size: 13px; }
-.openapi-studio .studio-tabs small { color: var(--studio-muted); font-size: 11.5px; }
+.openapi-studio .studio-tabs small { color: var(--studio-muted); font-size:12px; }
 
 /* Phone width: Swagger's own rows must fit the screen. */
 @media(max-width:600px) {
@@ -179,8 +179,8 @@
 .openapi-studio .shared-popover-panel .api-globals-section-heading { margin: 4px 0 10px; }
 .openapi-studio .shared-popover-panel .api-globals-section-heading h3 { font-size: 13px; }
 .openapi-studio .shared-popover-panel .api-globals-section-heading h3 small { color: var(--studio-muted); font-size: 12px; }
-.openapi-studio .shared-popover-panel .api-globals-panel > .api-field-help { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid #e3e8ef; color: var(--studio-muted); font-size: 12.5px; }
-.openapi-studio .shared-popover-panel .api-global-meta small { color: var(--studio-muted); font-size: 11.5px; }
+.openapi-studio .shared-popover-panel .api-globals-panel > .api-field-help { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid #e3e8ef; color: var(--studio-muted); font-size:13px; }
+.openapi-studio .shared-popover-panel .api-global-meta small { color: var(--studio-muted); font-size:12px; }
 .openapi-studio .shared-popover-panel .api-global-value { font-size: 12px; }
 .openapi-studio .shared-popover-panel .api-global-actions button:last-child { border-color: transparent; background: transparent; color: #b42318; }
 .openapi-studio .shared-popover-panel .api-global-actions button:last-child:hover:not(:disabled) { background: #fdecec; }
@@ -191,13 +191,13 @@
 }
 
 /* 시나리오 실행 직후 알림이 단계 카드에 붙어 보이지 않도록 위아래 간격을 둔다. */
-.api-request-panel > p.api-field-help[role="status"] { margin: 12px 0 4px; color: var(--studio-muted, #52627a); font-size: 12.5px; }
+.api-request-panel > p.api-field-help[role="status"] { margin: 12px 0 4px; color: var(--studio-muted, #52627a); font-size:13px; }
 
 /* 전역변수 팝오버 정리: 주 동작은 하나, 나머지는 글자 버튼. 박스 겹침과 구분선을 줄인다. */
 .openapi-studio .api-testing-page .shared-popover-panel:has(.api-globals-panel) { padding: 14px 16px; }
 .openapi-studio .api-testing-page .shared-popover-panel .shared-popover-close { top: 8px; right: 8px; padding: 2px 8px; font-size: 18px; line-height: 1; color: var(--studio-muted); border: 0; background: transparent; }
 .openapi-studio .api-testing-page .shared-popover-panel .api-globals-panel h2 { margin: 0 0 6px; font-size: 15px; }
-.openapi-studio .api-testing-page .shared-popover-panel .api-globals-note { margin: 0 0 10px; font-size: 12.5px; }
+.openapi-studio .api-testing-page .shared-popover-panel .api-globals-note { margin: 0 0 10px; font-size:13px; }
 .openapi-studio .api-testing-page .shared-popover-panel .api-globals-section-heading { margin: 2px 0 6px; }
 .openapi-studio .api-testing-page .shared-popover-panel .api-globals-heading-actions { align-items: center; gap: 2px; }
 .openapi-studio .api-testing-page .shared-popover-panel .api-globals-heading-actions button { padding: 4px 8px; font-size: 12px; border: 0; background: transparent; color: #1b61b3; }
@@ -224,7 +224,7 @@
 .openapi-studio .api-swagger-renderer .swagger-ui h3.opblock-tag { font-size: 18px; }
 .openapi-studio .api-swagger-renderer .swagger-ui .opblock-tag small .api-rich-description { font-size: 13px; }
 .openapi-studio .api-rich-description pre:has(> .api-diagram) { display: inline-block; margin: 6px 8px 0 0; padding: 0; background: transparent; border: 0; }
-.openapi-studio .api-rich-description .api-diagram-trigger { padding: 5px 10px; font-size: 12.5px; }
+.openapi-studio .api-rich-description .api-diagram-trigger { padding: 5px 10px; font-size:13px; }
 @media (max-width: 800px) { .openapi-studio .studio-heading { grid-template-columns: minmax(0, 1fr); } }
 
 /* 진행률 막대 대신 단계 카드의 왼쪽 강조선으로 상태를 보인다: 통과 초록, 실패 빨강, 실행 중 파랑 깜빡임. */
@@ -249,7 +249,7 @@
 .openapi-studio .swagger-ui .opblock .opblock-section-header .btn { padding: 4px 12px; font-size: 12px; }
 .openapi-studio .swagger-ui .opblock .opblock-body .table-container { padding: 10px 16px 6px; }
 .openapi-studio .swagger-ui .opblock .opblock-body .responses-inner { padding: 8px 16px 12px; }
-.openapi-studio .swagger-ui table thead tr th, .openapi-studio .swagger-ui table thead tr td { padding: 4px 0 6px; font-size: 11.5px; font-weight: 600; color: var(--studio-muted); }
+.openapi-studio .swagger-ui table thead tr th, .openapi-studio .swagger-ui table thead tr td { padding: 4px 0 6px; font-size:12px; font-weight: 600; color: var(--studio-muted); }
 .openapi-studio .swagger-ui .responses-table .response-col_links,
 .openapi-studio .swagger-ui .responses-table thead th:last-child { display: none; }
 .openapi-studio .swagger-ui .responses-table .response-col_status { font-weight: 650; }
@@ -257,7 +257,7 @@
 .openapi-studio .swagger-ui .model-example .tab { margin: 6px 0; }
 
 /* 시나리오 상세: 결과는 제목 줄 배지 하나로, 단계 카드는 경로만 강조한다. */
-.api-scn-result-badge { display: inline-flex; align-items: baseline; gap: 8px; margin-right: 6px; padding: 5px 10px; border-radius: 6px; font-size: 12.5px; background: #f0f3f7; color: #3f4f66; }
+.api-scn-result-badge { display: inline-flex; align-items: baseline; gap: 8px; margin-right: 6px; padding: 5px 10px; border-radius: 6px; font-size:13px; background: #f0f3f7; color: #3f4f66; }
 .api-scn-result-badge strong { font-weight: 650; }
 .api-scn-result-badge small { color: var(--studio-muted); font-size: 12px; }
 .api-scn-result-badge.is-passed { background: #e6f6ee; color: #087b52; }
@@ -266,7 +266,7 @@
 .api-run-summary:not(:has(*)) { display: none; }
 .openapi-studio .api-scenario-run .api-detail-heading { margin-bottom: 8px; }
 .api-testing-page button.api-scn-step-head { min-height: 56px; padding: 10px 14px; }
-.api-scn-step-path code { font-size: 13.5px; font-weight: 700; }
+.api-scn-step-path code { font-size:14px; font-weight: 700; }
 .api-scn-step-main small { font-size: 12px; font-weight: 400; color: var(--studio-muted); margin-top: 2px; }
 .api-scn-step-meta { color: #7a8798; font-size: 12px; }
 
@@ -282,11 +282,11 @@
 /* 시나리오 사이드바: 그룹 제목은 작고 연하게, 항목은 읽기 쉽게, 선택만 강조한다. */
 .openapi-studio .api-scenarios aside .api-sidebar-section > header { padding-top: 2px; border-top: 0; margin-bottom: 4px !important; }
 .openapi-studio .api-sidebar-section-label { font-size: 12px; font-weight: 650; color: var(--studio-muted); }
-.openapi-studio .api-sidebar-folder > summary { min-height: 28px; font-size: 11.5px; font-weight: 650; color: var(--studio-muted); letter-spacing: 0; }
+.openapi-studio .api-sidebar-folder > summary { min-height: 28px; font-size:12px; font-weight: 650; color: var(--studio-muted); letter-spacing: 0; }
 .openapi-studio .api-sidebar-folder > summary small { font-size: 11px; }
 .openapi-studio .api-sidebar-folder-content { margin-left: 7px; border-left-color: #eef1f5; }
 .openapi-studio .api-columns aside button.api-sidebar-entry { min-height: 30px; padding: 5px 8px; }
-.openapi-studio .api-sidebar-entry > strong { font-size: 12.5px; font-weight: 400; color: #243247; }
+.openapi-studio .api-sidebar-entry > strong { font-size:13px; font-weight: 400; color: #243247; }
 .openapi-studio .api-columns aside button.api-sidebar-entry.selected { background: #eef4fc; box-shadow: inset 2px 0 0 #2563a6; }
 .openapi-studio .api-sidebar-entry.selected > strong { color: #195caa; font-weight: 650; }
 
@@ -297,4 +297,4 @@
 
 /* API 소개: 접힌 상태도 누를 수 있는 줄로 보이게 하고 위 여백을 줄인다. */
 .openapi-studio .api-doc-info { margin: 4px 0 8px; }
-.openapi-studio .api-swagger-renderer .swagger-ui button.api-doc-info-toggle { color: #1b61b3; font-size: 12.5px; font-weight: 600; }
+.openapi-studio .api-swagger-renderer .swagger-ui button.api-doc-info-toggle { color: #1b61b3; font-size:13px; font-weight: 600; }
