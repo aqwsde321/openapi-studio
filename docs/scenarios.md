@@ -32,7 +32,7 @@ docs/
 
 `templates/api-studio.html`과 `templates/api-scenarios/index.json`을 시작점으로 사용합니다. `spec-url`은 실제 명세 URL로 바꾸고, 페이지의 `scenarios-url="./api-scenarios/index.json"`을 유지하거나 실제 목록 URL로 바꿉니다. 기존 파일을 덮어쓰지 않습니다.
 
-프로젝트의 기존 에이전트 지침 파일에 다음 내용을 추가합니다. 지침 파일이 없다면 프로젝트 루트에 `AGENTS.md`를 만들고 참조를 남깁니다.
+프로젝트 루트에서 `npx openapi-studio init <시나리오 폴더>`를 실행하면 `index.json`, 이 가이드(`docs/api-scenarios.md`), 에이전트 스킬(`.claude/skills/openapi-studio-scenarios/`), 아래 지침을 한 번에 준비합니다. 이미 있는 파일은 덮어쓰지 않습니다. 직접 하려면 프로젝트의 기존 에이전트 지침 파일에 다음 내용을 추가합니다. 지침 파일이 없다면 프로젝트 루트에 `AGENTS.md`를 만들고 참조를 남깁니다.
 
 ```text
 API 시나리오를 만들거나 수정하기 전에 docs/api-scenarios.md를 읽는다.
@@ -233,7 +233,7 @@ npx openapi-studio validate api-scenarios/
 - 새 파일은 `index.json`에 등록했고 `file` 경로가 목록 파일 기준 상대 경로입니다.
 - Studio에서 **프로젝트 다시 불러오기**를 누른 뒤, 목록에 나타나고 단계 수와 "실행 가능" 표시가 정상인지 확인합니다.
 
-예제 전체는 npm 패키지의 `templates/api-scenarios/login-and-create.example.yaml`에 있습니다. 예제는 빈 목록에 자동 등록하지 않으며, 실제 프로젝트에 맞게 바꾼 뒤 등록합니다. `init` CLI는 제공하지 않습니다. npm은 Studio·가이드·템플릿의 배포 수단이고 이 문서는 에이전트 종류에 관계없이 사용할 규칙입니다.
+예제 전체는 npm 패키지의 `templates/api-scenarios/login-and-create.example.yaml`에 있습니다. 예제는 빈 목록에 자동 등록하지 않으며, 실제 프로젝트에 맞게 바꾼 뒤 등록합니다. npm은 Studio·가이드·템플릿의 배포 수단이고 이 문서는 에이전트 종류에 관계없이 사용할 규칙입니다.
 
 ## 저장·갱신과 파일 반영
 
