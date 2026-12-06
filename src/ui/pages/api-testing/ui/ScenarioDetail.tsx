@@ -44,6 +44,7 @@ export function ScenarioDetail({ saved, preview, snapshot, catalogs, serverNames
     <header className="api-detail-heading">
       <div><h2 title={saved.name}>{saved.name}</h2><p className="api-description">{preview?.scenario.description ?? ""}</p></div>
       <div className="api-actions api-detail-actions">
+        {result && !running && <span className={`api-scn-result-badge is-${result.status}`}><strong>{runStatusName(result.status)}</strong>{snapshot && <small>{completedLabel(snapshot.completedAt)}</small>}</span>}
         <span className="api-action-group" role="group" aria-label="실행"><button type="button" className="api-primary" disabled={busy || checking || !canRun} onClick={onRun}><Icon name="play_arrow" size={16} />{running ? "실행 중…" : result ? "다시 실행" : "실행"}</button></span>
       </div>
     </header>
@@ -63,9 +64,9 @@ export function ScenarioDetail({ saved, preview, snapshot, catalogs, serverNames
         {!!Object.keys(preview.scenario.inputs).length && <fieldset disabled={busy}><legend>실행 입력</legend><p className="api-field-help">실행할 때만 사용하는 값입니다.</p>{Object.entries(preview.scenario.inputs).map(([name, definition]) => <label key={name}>{name}{definition.required ? " *" : ""} · {definition.type}<input aria-label={`시나리오 입력 ${name}`} autoComplete="off" value={inputs[name] ?? ""} onChange={event => onInput(name, event.target.value)} /></label>)}</fieldset>}
       </section>
       <ScenarioSteps preview={preview} result={running ? null : result ?? null} resultPreview={snapshot?.preview} catalogs={catalogs} bindings={{}} serverNames={serverNames} focusRequest={focusRequest} running={running} progress={progress} onStop={() => onStop()} onConfigureGlobal={globalAccess.open}
-        meta={running ? <span role="status">{progress?.completed ?? 0}/{preview.scenario.steps.length} 단계 완료</span> : result ? <><span>{snapshot && completedLabel(snapshot.completedAt)}</span><strong className={`api-scn-result-status is-${result.status}`}>{runStatusName(result.status)}</strong></> : <span>{preview.scenario.steps.length}개 API · {canRun ? "실행 가능" : "설정 필요"}</span>} />
+        meta={running ? <span role="status">{progress?.completed ?? 0}/{preview.scenario.steps.length} 단계 완료</span> : result ? null : <span>{preview.scenario.steps.length}개 API · {canRun ? "실행 가능" : "설정 필요"}</span>} />
     </>}
-    {notice && <p role="status" className="api-field-help">{notice}</p>}{error && <p className="api-warning" role="alert">{error}</p>}
+    {notice && <p role="status" className={`api-field-help${running ? " is-stale" : ""}${result && !running && notice.startsWith(saved.name) ? " is-quiet" : ""}`}>{notice}</p>}{error && <p className="api-warning" role="alert">{error}</p>}
     <details className="api-scenario-yaml" onToggle={event => setYamlOpen(event.currentTarget.open)}><summary>YAML 보기</summary>{yamlOpen && <>
       <div className="api-scenario-yaml-tools"><button type="button" onClick={async () => { try { await navigator.clipboard.writeText(yaml); setCopied(true); setCopyError(""); } catch { setCopyError("복사하지 못했습니다. 아래 YAML을 선택해 복사하세요."); } }}>{copied ? "복사됨" : "YAML 복사"}</button></div>
       {copyError && <p role="alert">{copyError}</p>}<YamlCode label="시나리오 YAML" source={yaml} />

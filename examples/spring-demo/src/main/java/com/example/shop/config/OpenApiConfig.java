@@ -30,6 +30,8 @@ import org.springframework.context.annotation.Configuration;
             2. 응답의 `accessToken`을 **Authorize**에 연결합니다.
             3. 상품 조회 → 주문 → 결제 순서로 호출해 봅니다.
 
+            <details><summary>추천 호출 순서</summary>
+
             ```mermaid
             flowchart LR
               A[로그인] --> B[상품 조회]
@@ -39,6 +41,8 @@ import org.springframework.context.annotation.Configuration;
               D -->|BANK_TRANSFER| F[입금 대기]
               D -->|POINT| E
             ```
+
+            </details>
 
             | 구분 | 설명 |
             |---|---|
@@ -55,6 +59,8 @@ import org.springframework.context.annotation.Configuration;
     tags = {
         @Tag(name = "인증", description = """
             로그인·토큰 갱신·내 정보. 토큰은 메모리에 저장되며 1시간 뒤 만료됩니다.
+
+            <details><summary>로그인 시퀀스</summary>
 
             ```mermaid
             sequenceDiagram
@@ -73,6 +79,10 @@ import org.springframework.context.annotation.Configuration;
               A-->>C: 200 UserInfo
             ```
 
+            </details>
+
+            <details><summary>토큰 상태</summary>
+
             ```mermaid
             stateDiagram-v2
               [*] --> 유효: 로그인·갱신
@@ -80,9 +90,13 @@ import org.springframework.context.annotation.Configuration;
               유효 --> 폐기: 로그아웃
               만료 --> [*]
               폐기 --> [*]
-            ```"""),
+            ```
+
+            </details>"""),
         @Tag(name = "상품", description = """
             상품 조회·등록·수정·재고·리뷰.
+
+            <details><summary>상품 조회 흐름</summary>
 
             ```mermaid
             flowchart LR
@@ -91,6 +105,10 @@ import org.springframework.context.annotation.Configuration;
               C --> D["페이지: page·size"]
               D --> E[PageResponse]
             ```
+
+            </details>
+
+            <details><summary>재고 상태</summary>
 
             ```mermaid
             stateDiagram-v2
@@ -101,9 +119,13 @@ import org.springframework.context.annotation.Configuration;
               품절 --> 품절: PATCH stock (-) → 409
               재고있음 --> [*]: DELETE
               품절 --> [*]: DELETE
-            ```"""),
+            ```
+
+            </details>"""),
         @Tag(name = "고객", description = """
             고객 관리. 이메일은 중복될 수 없고, 삭제는 관리자만 할 수 있습니다.
+
+            <details><summary>고객 등록·삭제 시퀀스</summary>
 
             ```mermaid
             sequenceDiagram
@@ -123,9 +145,13 @@ import org.springframework.context.annotation.Configuration;
               else 관리자
                 K-->>C: 204
               end
-            ```"""),
+            ```
+
+            </details>"""),
         @Tag(name = "주문", description = """
             주문 생성과 상태 변경. 결제 수단은 `type`에 따라 달라집니다.
+
+            <details><summary>주문 생성 시퀀스</summary>
 
             ```mermaid
             sequenceDiagram
@@ -142,6 +168,10 @@ import org.springframework.context.annotation.Configuration;
               end
             ```
 
+            </details>
+
+            <details><summary>주문 상태</summary>
+
             ```mermaid
             stateDiagram-v2
               [*] --> PENDING: BANK_TRANSFER
@@ -153,9 +183,13 @@ import org.springframework.context.annotation.Configuration;
               PAID --> CANCELLED: cancel (재고 복구)
               SHIPPED --> SHIPPED: cancel → 409
               CANCELLED --> CANCELLED: cancel → 409
-            ```"""),
+            ```
+
+            </details>"""),
         @Tag(name = "파일", description = """
             파일 업로드·다운로드 (multipart, 5MB 이하).
+
+            <details><summary>파일 업로드·다운로드 시퀀스</summary>
 
             ```mermaid
             sequenceDiagram
@@ -171,9 +205,13 @@ import org.springframework.context.annotation.Configuration;
               end
               C->>F: GET /api/files/{id}/download
               F-->>C: 200 octet-stream + Content-Disposition
-            ```"""),
+            ```
+
+            </details>"""),
         @Tag(name = "오래 걸리는 작업", description = """
             시간이 걸리는 요청과 진행률 조회. 진행률은 경과 시간으로 계산합니다.
+
+            <details><summary>리포트 작업 시퀀스</summary>
 
             ```mermaid
             sequenceDiagram
@@ -188,6 +226,10 @@ import org.springframework.context.annotation.Configuration;
               J-->>C: DONE 100% + resultUrl
             ```
 
+            </details>
+
+            <details><summary>작업 상태</summary>
+
             ```mermaid
             stateDiagram-v2
               [*] --> RUNNING: 시작
@@ -195,9 +237,13 @@ import org.springframework.context.annotation.Configuration;
               RUNNING --> CANCELLED: DELETE
               DONE --> [*]
               CANCELLED --> [*]
-            ```"""),
+            ```
+
+            </details>"""),
         @Tag(name = "시스템", description = """
             헤더·쿠키·지연·상태 코드 시험용.
+
+            <details><summary>시스템 시험 시퀀스</summary>
 
             ```mermaid
             sequenceDiagram
@@ -210,7 +256,9 @@ import org.springframework.context.annotation.Configuration;
               S-->>C: 418 ApiError
               C->>S: GET /api/system/headers (X-Trace-Id, Cookie theme)
               S-->>C: 받은 값 그대로
-            ```""")})
+            ```
+
+            </details>""")})
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "UUID",
     description = "로그인 응답의 accessToken")
 public class OpenApiConfig {
@@ -223,6 +271,39 @@ public class OpenApiConfig {
             operation.getResponses().addApiResponse("401", new ApiResponse().description("로그인이 필요하거나 토큰이 만료됨")
                 .content(new Content().addMediaType("application/json", new MediaType().schema(new Schema<>().$ref("#/components/schemas/ApiError")))));
             return operation;
+        };
+    }
+
+    /** The shared ApiError schema carries one example; each error response shows its own status code instead. */
+    @Bean
+    OpenApiCustomizer errorExamples() {
+        return openApi -> {
+            if (openApi.getPaths() == null) return;
+            openApi.getPaths().values().forEach(path -> path.readOperations().forEach(operation -> {
+                if (operation.getResponses() == null) return;
+                operation.getResponses().forEach((code, response) -> {
+                    if (!code.matches("[45]\\d\\d")) return;
+                    // springdoc copies the success type into error responses that declare no body; every error is an ApiError.
+                    MediaType json = response.getContent() == null ? null : response.getContent().get("application/json");
+                    if (json == null || json.getSchema() == null || json.getSchema().get$ref() == null || !json.getSchema().get$ref().endsWith("/ApiError")) {
+                        json = new MediaType().schema(new Schema<>().$ref("#/components/schemas/ApiError"));
+                        response.setContent(new Content().addMediaType("application/json", json));
+                    }
+                    String message = switch (code) {
+                        case "400" -> "요청값을 확인하세요";
+                        case "401" -> "로그인이 필요합니다";
+                        case "403" -> "권한이 없습니다";
+                        case "404" -> "찾을 수 없습니다";
+                        case "409" -> "이미 존재합니다";
+                        default -> "요청을 처리하지 못했습니다";
+                    };
+                    var example = new java.util.LinkedHashMap<String, Object>();
+                    example.put("status", Integer.parseInt(code));
+                    example.put("message", message);
+                    if (code.equals("400")) example.put("errors", java.util.List.of(java.util.Map.of("field", "price", "message", "0보다 커야 합니다")));
+                    json.setExample(example);
+                });
+            }));
         };
     }
 

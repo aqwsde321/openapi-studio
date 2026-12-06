@@ -49,11 +49,14 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
       <header className="studio-header">
         <div className="studio-identity">
           <span className="studio-mark"><Icon name="data_object" size={24} /></span>
-          <div className="studio-heading"><span className="studio-brand">OpenAPI Studio</span><h1>{workspace.catalog.title || "API 문서"} {workspace.catalog.version && <small>{workspace.catalog.version}</small>}</h1>{servers.length > 1
-            ? <label className="studio-server"><span>서버</span><select value={serverIndex} disabled={busy} onChange={event => chooseServer(Number(event.target.value))} title={baseUrl}>{servers.map((server, index) => <option key={server.baseUrl} value={index}>{server.name === server.baseUrl ? server.name : `${server.name} · ${server.baseUrl}`}</option>)}</select></label>
-            : <code className="studio-endpoint" title={baseUrl}>{baseUrl}</code>}</div>
+          <div className="studio-heading"><h1>{workspace.catalog.title || "API 문서"} {workspace.catalog.version && <small>{workspace.catalog.version}</small>}</h1></div>
         </div>
-        <GlobalVariableMenu projectId={project.id} bridge={bridge} disabled={busy} />
+        <div className="studio-header-tools">
+          {servers.length > 1
+            ? <label className="studio-server"><span>서버</span><select value={serverIndex} disabled={busy} onChange={event => chooseServer(Number(event.target.value))} title={baseUrl}>{servers.map((server, index) => <option key={server.baseUrl} value={index}>{server.name === server.baseUrl ? server.name : `${server.name} · ${server.baseUrl}`}</option>)}</select></label>
+            : <code className="studio-endpoint" title={baseUrl}>{baseUrl}</code>}
+          <GlobalVariableMenu projectId={project.id} bridge={bridge} disabled={busy} />
+        </div>
       </header>
       <nav className="studio-tabs" aria-label="작업 탭">
         <button type="button" role="tab" aria-selected={tab === "docs"} disabled={busy} onClick={() => setTab("docs")}><Icon name="data_object" size={16} />API 문서 <small>{workspace.catalog.operations.length}</small></button>

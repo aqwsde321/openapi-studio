@@ -88,7 +88,7 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
   }, [bridge, scope, scenarios, current?.id, busy, globalAccess.revision]);
   const run = useCallback(async () => {
     if (!current || busy || checking || current.draft) return;
-    onBusy(true); setRunning(true); setProgress(null); setError(""); setNotice("");
+    onBusy(true); setRunning(true); setProgress(null); setError("");
     try {
       const ready = await bridge.previewScenario(scope, current.source, {});
       setCheckedById(all => ({ ...all, [current.id]: { source: current.source, preview: ready } }));

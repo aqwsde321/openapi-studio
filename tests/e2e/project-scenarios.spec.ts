@@ -130,12 +130,13 @@ test("sequential execution shows completed, current and waiting steps then final
   await list(page).getByText("로그인 후 항목 생성·조회", { exact: true }).click();
   const detail = page.getByRole("article", { name: "로그인 후 항목 생성·조회", exact: true });
   await detail.getByRole("button", { name: "실행", exact: true }).click();
-  await expect(detail.getByRole("progressbar", { name: "시나리오 진행률" })).toHaveAttribute("value", "1");
+  await expect(detail.getByRole("status").filter({ hasText: "1/3 단계 완료" })).toBeVisible();
+  await expect(detail.locator(".api-scn-step").nth(1)).toHaveClass(/is-running/);
   await expect(detail.locator(".api-scn-step").nth(0)).toHaveClass(/is-passed/);
   await expect(detail.locator(".api-scn-step").nth(1)).toContainText("실행 중");
   await expect(detail.locator(".api-scn-step").nth(2)).toContainText("대기");
   release!();
   await expect(detail.getByRole("region", { name: "시나리오 단계" })).toBeVisible();
   await expect(detail.locator(".api-scn-step.is-passed")).toHaveCount(3);
-  await expect(detail.getByRole("progressbar")).toHaveCount(0);
+  await expect(detail.locator(".api-scn-step.is-running")).toHaveCount(0);
 });

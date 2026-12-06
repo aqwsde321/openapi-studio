@@ -143,7 +143,6 @@ export function ScenarioSteps({ preview, result, resultPreview, catalogs, bindin
       {running && onStop && <button type="button" className="api-scn-stop" onClick={onStop}>실행 중단</button>}
       <button type="button" className="api-scn-text-button" disabled={!steps.length} onClick={() => setOpenSteps(allOpen ? new Set() : new Set(steps.map(step => step.id)))}>{allOpen ? "모두 접기" : "모두 펼치기"}</button>
     </header>
-    {running && <progress className="api-scn-progress" aria-label="시나리오 진행률" max={steps.length || 1} value={progress?.completed ?? 0} />}
     <div ref={list} className="api-scn-step-list">
       {steps.map((step, index) => {
         const runStep = runSteps.get(step.id);
