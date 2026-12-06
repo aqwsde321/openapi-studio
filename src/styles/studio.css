@@ -298,3 +298,16 @@
 /* API 소개: 접힌 상태도 누를 수 있는 줄로 보이게 하고 위 여백을 줄인다. */
 .openapi-studio .api-doc-info { margin: 4px 0 8px; }
 .openapi-studio .api-swagger-renderer .swagger-ui button.api-doc-info-toggle { color: #1b61b3; font-size:13px; font-weight: 600; }
+
+/* API 소개: 본문 간격을 한 규칙으로 맞춘다 (첫·끝 여백 제거, 문단 12px, 목록·표 촘촘하게). */
+.openapi-studio .api-doc-info { margin: 4px 0 16px; }
+.openapi-studio .api-doc-info .info { padding: 4px 0 0; }
+.openapi-studio .api-doc-info .renderedMarkdown > :first-child { margin-top: 0; }
+.openapi-studio .api-doc-info .renderedMarkdown > :last-child { margin-bottom: 0; }
+.openapi-studio .api-doc-info .renderedMarkdown p { margin: 0 0 12px; }
+.openapi-studio .api-doc-info .renderedMarkdown h2 { margin: 20px 0 8px; }
+.openapi-studio .api-doc-info .renderedMarkdown ol, .openapi-studio .api-doc-info .renderedMarkdown ul { margin: 0 0 12px; }
+.openapi-studio .api-doc-info .renderedMarkdown li + li { margin-top: 4px; }
+.openapi-studio .api-doc-info .renderedMarkdown table { margin: 14px 0 0; }
+.openapi-studio .api-doc-info .renderedMarkdown table tbody tr td { padding: 7px 12px 7px 0; }
+.openapi-studio .api-doc-info .renderedMarkdown table thead tr th { padding: 0 12px 6px 0; }

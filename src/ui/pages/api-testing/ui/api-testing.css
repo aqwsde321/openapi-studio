@@ -1274,22 +1274,22 @@ body.panel-resizing { cursor:col-resize; user-select:none; }
 
 /* Dialog content lives inside rendered Markdown; reset its code typography. */
 .api-diagram-dialog { font-family: var(--api-font, system-ui, sans-serif); font-size: 13px; white-space: normal; color: var(--api-ink); }
-.api-diagram-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:16px 20px; border-bottom:1px solid var(--api-border); background:var(--api-surface); }
+.api-diagram-dialog .api-diagram-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:16px 20px; border-bottom:1px solid var(--api-border); background:var(--api-surface); }
 .api-diagram-title { font-size:14px; line-height:1.5; }
 .api-diagram-controls { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 .api-diagram-fit, .api-diagram-scale { display:flex; align-items:center; gap:2px; border:1px solid var(--api-border); border-radius:7px; padding:3px; }
-.api-diagram-toolbar button { appearance:none; cursor:pointer; border:0; border-radius:4px; background:transparent; color:var(--api-muted); padding:7px 10px; font:inherit; white-space:nowrap; }
-.api-diagram-toolbar button:hover { background:var(--ck-color-line-faint); color:var(--api-ink); }
-.api-diagram-toolbar button[aria-pressed="true"] { background:#eaf2ff; color:#1b61b3; font-weight:600; }
-.api-diagram-toolbar button:disabled { opacity:.4; cursor:default; }
+.api-diagram-dialog .api-diagram-toolbar button { appearance:none; cursor:pointer; border:0; border-radius:4px; background:transparent; color:var(--api-muted); padding:7px 10px; font:inherit; white-space:nowrap; }
+.api-diagram-dialog .api-diagram-toolbar button:hover { background:var(--ck-color-line-faint); color:var(--api-ink); }
+.api-diagram-dialog .api-diagram-toolbar button[aria-pressed="true"] { background:#eaf2ff; color:#1b61b3; font-weight:600; }
+.api-diagram-dialog .api-diagram-toolbar button:disabled { opacity:.4; cursor:default; }
 .api-diagram-scale output { min-width:42px; text-align:center; font-size:12px; font-variant-numeric:tabular-nums; }
-.api-diagram-toolbar .api-diagram-close { border:1px solid var(--api-border); }
+.api-diagram-dialog .api-diagram-toolbar .api-diagram-close { border:1px solid var(--api-border); }
 .api-diagram-zoom { flex-shrink:0; }
-@media (max-width:600px) { .api-diagram-toolbar { padding:12px; } .api-diagram-title { flex-basis:100%; } .api-diagram-controls { gap:6px; } .api-diagram-toolbar button { padding:7px; } }
+@media (max-width:600px) { .api-diagram-dialog .api-diagram-toolbar { padding:12px; } .api-diagram-title { flex-basis:100%; } .api-diagram-controls { gap:6px; } .api-diagram-dialog .api-diagram-toolbar button { padding:7px; } }
 
 /* 다이어그램 툴바: 제목 왼쪽, 컨트롤 오른쪽 한 줄로 두어 헤더 높이를 줄인다. */
 @media (min-width:601px) {
-  .api-diagram-toolbar { flex-wrap:nowrap; padding:10px 20px; }
-  .api-diagram-toolbar .api-diagram-title { flex:1 1 auto; }
-  .api-diagram-toolbar .api-diagram-controls { flex:none; margin-left:auto; flex-wrap:nowrap; }
+  .api-diagram-dialog .api-diagram-toolbar { flex-wrap:nowrap; padding:10px 20px; }
+  .api-diagram-dialog .api-diagram-toolbar .api-diagram-title { flex:1 1 auto; }
+  .api-diagram-dialog .api-diagram-toolbar .api-diagram-controls { flex:none; margin-left:auto; flex-wrap:nowrap; }
 }
