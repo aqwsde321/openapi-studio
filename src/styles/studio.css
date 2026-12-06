@@ -173,3 +173,22 @@
   .openapi-studio .swagger-ui .opblock-section-request-body .opblock-title { white-space: nowrap; }
   .openapi-studio .api-swagger-renderer { overflow-x: hidden; }
 }
+
+/* Global variables popover polish: readable note, calmer footer, quiet destructive action. */
+.openapi-studio .shared-popover-panel .api-globals-note { color: #3f4f66; font-size: 13px; margin: 0 0 12px; }
+.openapi-studio .shared-popover-panel .api-globals-section-heading { margin: 4px 0 10px; }
+.openapi-studio .shared-popover-panel .api-globals-section-heading h3 { font-size: 13px; }
+.openapi-studio .shared-popover-panel .api-globals-section-heading h3 small { color: var(--studio-muted); font-size: 12px; }
+.openapi-studio .shared-popover-panel .api-globals-panel > .api-field-help { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid #e3e8ef; color: var(--studio-muted); font-size: 12.5px; }
+.openapi-studio .shared-popover-panel .api-global-meta small { color: var(--studio-muted); font-size: 11.5px; }
+.openapi-studio .shared-popover-panel .api-global-value { font-size: 12px; }
+.openapi-studio .shared-popover-panel .api-global-actions button:last-child { border-color: transparent; background: transparent; color: #b42318; }
+.openapi-studio .shared-popover-panel .api-global-actions button:last-child:hover:not(:disabled) { background: #fdecec; }
+@media(max-width:520px) {
+  .openapi-studio .shared-popover-panel .api-globals-section-heading { flex-wrap: wrap; }
+  .openapi-studio .shared-popover-panel .api-globals-heading-actions { flex: 1 1 100%; }
+  .openapi-studio .shared-popover-panel .api-globals-heading-actions button { flex: 1; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+}
+
+/* 시나리오 실행 직후 알림이 단계 카드에 붙어 보이지 않도록 위아래 간격을 둔다. */
+.api-request-panel > p.api-field-help[role="status"] { margin: 12px 0 4px; color: var(--studio-muted, #52627a); font-size: 12.5px; }

@@ -1,0 +1,26 @@
+name: 상품 검색 (선택 입력)
+description: 검색어와 가격 범위는 비워도 됩니다. 필수 입력과 선택 입력이 입력창에서 어떻게 구분되는지 확인하세요.
+server: backend
+auth: globals.accessToken
+steps:
+  - name: 로그인
+    api: POST /api/auth/login
+    auth: none
+    body: { username: demo, password: demo1234 }
+    extract:
+      - { pointer: /accessToken, target: globals.accessToken }
+  - name: 조건으로 검색
+    api: GET /api/products
+    inputs:
+      - { name: category, label: "분류 (BOOK, FOOD, ELECTRONICS, FASHION)" }
+      - { name: keyword, label: 검색어, required: false }
+      - { name: maxPrice, label: 최대 가격, type: number, required: false }
+      - { name: inStock, label: 재고 있는 상품만, type: boolean, required: false }
+    query:
+      category: "{{inputs.category}}"
+      q: "{{inputs.keyword}}"
+      maxPrice: "{{inputs.maxPrice}}"
+      inStock: "{{inputs.inStock}}"
+      sort: PRICE_ASC
+    expect:
+      - { source: body, pointer: /items, operator: exists }

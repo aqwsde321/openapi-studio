@@ -1,0 +1,38 @@
+name: 관리자 로그인 후 주문 상태 변경
+description: 관리자 계정(admin / admin1234)을 입력해 로그인하고 주문 상태를 바꿉니다. 일반 계정으로 시도하면 403이 나옵니다.
+server: backend
+auth: globals.accessToken
+steps:
+  - name: 관리자 로그인
+    api: POST /api/auth/login
+    auth: none
+    inputs:
+      - { name: username, label: 관리자 아이디 }
+      - { name: password, label: 관리자 비밀번호 }
+    body:
+      username: "{{inputs.username}}"
+      password: "{{inputs.password}}"
+    extract:
+      - { pointer: /accessToken, target: globals.accessToken }
+  - name: 테스트 주문 만들기
+    api: POST /api/orders
+    body:
+      customerId: c-1
+      items:
+        - { productId: p-2, quantity: 1 }
+      payment:
+        type: BANK_TRANSFER
+        bank: 국민
+        accountHolder: 홍길동
+    expect:
+      - { source: body, pointer: /status, operator: equals, value: PENDING }
+  - name: 상태 변경
+    api: PATCH /api/orders/{id}/status
+    inputs:
+      - { name: status, label: "새 상태 (PAID, SHIPPED, DELIVERED, CANCELLED)" }
+    pathParams:
+      id: "{{steps.2.response.body./id}}"
+    body:
+      status: "{{inputs.status}}"
+    expect:
+      - { source: status, operator: equals, value: 200 }

@@ -1,0 +1,35 @@
+name: 리포트 작업 (소요 시간 입력)
+description: 작업 시간을 직접 정해 오래 걸리는 요청을 실행합니다. 1~30초 사이 값을 입력하세요.
+server: backend
+auth: globals.accessToken
+steps:
+  - name: 로그인
+    api: POST /api/auth/login
+    auth: none
+    body: { username: demo, password: demo1234 }
+    extract:
+      - { pointer: /accessToken, target: globals.accessToken }
+  - name: 리포트 시작
+    api: POST /api/jobs/reports
+    inputs:
+      - { name: seconds, label: 소요 시간(초), type: number }
+      - { name: format, label: "형식 (PDF, CSV, XLSX)" }
+    body:
+      durationSeconds: "{{inputs.seconds}}"
+      format: "{{inputs.format}}"
+    expect:
+      - { source: status, operator: equals, value: 202 }
+  - name: 느린 응답 기다리기
+    api: GET /api/system/slow
+    inputs:
+      - { name: wait, label: 기다릴 시간(초), type: number }
+    query:
+      seconds: "{{inputs.wait}}"
+    expect:
+      - { source: status, operator: equals, value: 200 }
+  - name: 진행률 확인
+    api: GET /api/jobs/{id}
+    pathParams:
+      id: "{{steps.2.response.body./id}}"
+    expect:
+      - { source: body, pointer: /progress, operator: exists }

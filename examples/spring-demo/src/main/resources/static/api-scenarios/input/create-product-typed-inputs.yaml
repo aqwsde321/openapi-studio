@@ -1,0 +1,33 @@
+name: 상품 등록 (문자·숫자·불리언·배열 입력)
+description: 입력 자료형마다 입력창이 어떻게 달라지는지 보는 시나리오입니다. 로그인은 데모 계정으로 자동 처리합니다.
+server: backend
+auth: globals.accessToken
+steps:
+  - name: 로그인
+    api: POST /api/auth/login
+    auth: none
+    body: { username: demo, password: demo1234 }
+    extract:
+      - { pointer: /accessToken, target: globals.accessToken }
+  - name: 상품 정보 입력 후 등록
+    api: POST /api/products
+    inputs:
+      - { name: productName, label: 상품 이름 }
+      - { name: price, label: 가격(원), type: number }
+      - { name: stock, label: 재고 수량, type: number }
+      - { name: category, label: "분류 (BOOK, FOOD, ELECTRONICS, FASHION)" }
+      - { name: tags, label: 태그 목록, type: array, required: false }
+    body:
+      name: "{{inputs.productName}}"
+      price: "{{inputs.price}}"
+      stock: "{{inputs.stock}}"
+      category: "{{inputs.category}}"
+      tags: "{{inputs.tags}}"
+    expect:
+      - { source: status, operator: equals, value: 201 }
+  - name: 등록한 상품 확인
+    api: GET /api/products/{id}
+    pathParams:
+      id: "{{steps.2.response.body./id}}"
+    expect:
+      - { source: body, pointer: /name, operator: equals, value: "{{inputs.productName}}" }
