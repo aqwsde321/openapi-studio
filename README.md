@@ -28,7 +28,6 @@ AI가 시나리오를 만들고, 사람은 화면에서 실행해 결과를 확�
 
 - 경로·태그·설명·요청 필드로 API를 검색합니다.
 - 문서 화면에서 바로 요청을 보내고 응답을 확인합니다.
-- API 설명의 Mermaid 다이어그램을 `mermaid` 속성으로 그림으로 보여 줍니다(선택).
 
 ![API 문서: 소개와 검색, Authorize](docs/images/api-docs.gif)
 
@@ -67,8 +66,8 @@ AI가 시나리오를 만들고, 사람은 화면에서 실행해 결과를 확�
 ```
 
 - Spring Boot라면 `src/main/resources/static/api-studio.html`에 두고 `/api-studio.html`로 엽니다.
-- 시나리오도 쓰려면 `<openapi-studio>`에 `scenarios-url="./api-scenarios/index.json"`을 추가하고, 그 파일에 YAML을 등록하면 **시나리오** 탭에 나타납니다. 생략하면 시나리오 목록만 비어 있습니다.
-- 자세한 설정은 [설치·설정](docs/setup.md)에 있습니다.
+- 시나리오도 쓰려면 `scenarios-url`로 목록 파일을 연결합니다. 방법은 [시나리오 작성](docs/scenarios.md)에 있습니다.
+- 선택 속성(Mermaid, 서버 주소, 인증 등)은 [설치·설정](docs/setup.md)에 있습니다.
 
 ---
 
