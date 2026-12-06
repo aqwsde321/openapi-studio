@@ -35,7 +35,7 @@ test("project YAML is read-only, runs on demand and refreshes", async ({ page })
   await page.getByRole("button", { name: "시나리오 새로고침" }).click();
   detail = page.getByRole("article", { name: "파일에서 수정한 흐름", exact: true });
   await expect(detail).toBeVisible();
-  await expect(detail.locator(".api-run-result-steps")).toHaveCount(0);
+  await expect(detail.locator(".api-scn-step.is-passed")).toHaveCount(0);
   await page.reload(); await page.getByRole("tab", { name: /시나리오/ }).click();
   await expect(list(page).getByText("파일에서 수정한 흐름", { exact: true })).toBeVisible();
   files = []; await page.getByRole("button", { name: "시나리오 새로고침" }).click();
@@ -131,11 +131,11 @@ test("sequential execution shows completed, current and waiting steps then final
   const detail = page.getByRole("article", { name: "로그인 후 항목 생성·조회", exact: true });
   await detail.getByRole("button", { name: "실행", exact: true }).click();
   await expect(detail.getByRole("progressbar", { name: "시나리오 진행률" })).toHaveAttribute("value", "1");
-  await expect(detail.locator(".studio-live-steps li").nth(0)).toContainText("통과");
-  await expect(detail.locator(".studio-live-steps li").nth(1)).toContainText("실행 중");
-  await expect(detail.locator(".studio-live-steps li").nth(2)).toContainText("대기");
+  await expect(detail.locator(".api-scn-step").nth(0)).toHaveClass(/is-passed/);
+  await expect(detail.locator(".api-scn-step").nth(1)).toContainText("실행 중");
+  await expect(detail.locator(".api-scn-step").nth(2)).toContainText("대기");
   release!();
-  await expect(detail.getByRole("region", { name: "시나리오 실행 결과" })).toBeVisible();
-  await expect(detail.locator(".api-run-result-step.is-passed")).toHaveCount(3);
+  await expect(detail.getByRole("region", { name: "시나리오 단계" })).toBeVisible();
+  await expect(detail.locator(".api-scn-step.is-passed")).toHaveCount(3);
   await expect(detail.getByRole("progressbar")).toHaveCount(0);
 });

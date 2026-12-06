@@ -188,7 +188,7 @@ test("YAML login → token → create → linked id → get runs and survives re
   const row = page.getByRole("article", { name: "로그인 후 항목 생성·조회" });
   await row.getByRole("button", { name: "실행", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "로그인 후 항목 생성·조회 · 통과" })).toBeVisible();
-  await expect(page.locator(".api-run-result-steps")).toContainText("HTTP 201");
+  await expect(page.locator(".api-scn-step-list")).toContainText("HTTP 201");
   await page.reload(); await page.getByRole("tab", { name: /시나리오/ }).click();
   await selectScenario(page, "로그인 후 항목 생성·조회");
   await expect(row).toBeVisible();
@@ -268,11 +268,10 @@ test("scenario sidebar searches names, descriptions, and APIs and opens the sele
   await search.fill("");
   await selectScenario(page, "로그인 후 항목 생성·조회");
   const detail = page.getByRole("article", { name: "로그인 후 항목 생성·조회", exact: true });
-  await detail.getByRole("group", { name: "시나리오 보기" }).getByRole("button", { name: "실행 흐름", exact: true }).click();
-  await expect(detail.locator(".api-run-step-reference code").filter({ hasText: /^\/items$/ })).toBeVisible();
-  await expect(detail.locator(".api-run-step-reference code").filter({ hasText: /^\/items\/\{id\}$/ })).toBeVisible();
+  await expect(detail.locator(".api-scn-step-path code").filter({ hasText: /^\/items$/ })).toBeVisible();
+  await expect(detail.locator(".api-scn-step-path code").filter({ hasText: /^\/items\/\{id\}$/ })).toBeVisible();
   await selectScenario(page, "세션 확인");
-  await expect(page.getByRole("article", { name: "세션 확인", exact: true }).locator(".api-run-step-reference code").filter({ hasText: /^\/session$/ })).toBeVisible();
+  await expect(page.getByRole("article", { name: "세션 확인", exact: true }).locator(".api-scn-step-path code").filter({ hasText: /^\/session$/ })).toBeVisible();
   await expect(page.getByRole("article", { name: "로그인 후 항목 생성·조회", exact: true })).toHaveCount(0);
 });
 
@@ -282,20 +281,17 @@ test("recent run results stay attached to their scenario when switching the side
   await expect(page.getByRole("status").filter({ hasText: "로그인 후 항목 생성·조회 · 통과" })).toBeVisible();
   await loadScenarioFromFiles(page, "name: 별도 로그인\nserver: backend\nsteps:\n  - api: POST /auth/login\n");
   const login = page.getByRole("article", { name: "별도 로그인", exact: true });
-  await expect(login.getByRole("group", { name: "시나리오 보기" }).getByRole("button", { name: "최근 실행", exact: true })).toBeDisabled();
-  await expect(login.locator(".api-run-result-steps")).toHaveCount(0);
+  await expect(login.locator(".api-scn-step.is-passed")).toHaveCount(0);
   await login.getByRole("button", { name: "실행", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "별도 로그인 · 통과" })).toBeVisible();
-  await expect(login.locator(".api-run-result-steps")).toContainText("HTTP 200");
-  await expect(login.locator(".api-run-result-steps")).not.toContainText("HTTP 201");
+  await expect(login.locator(".api-scn-step-list")).toContainText("HTTP 200");
+  await expect(login.locator(".api-scn-step-list")).not.toContainText("HTTP 201");
   await selectScenario(page, "로그인 후 항목 생성·조회");
   const items = page.getByRole("article", { name: "로그인 후 항목 생성·조회", exact: true });
-  await items.getByRole("group", { name: "시나리오 보기" }).getByRole("button", { name: "최근 실행", exact: true }).click();
-  await expect(items.locator(".api-run-result-steps")).toContainText("HTTP 201");
+  await expect(items.locator(".api-scn-step-list")).toContainText("HTTP 201");
   await expect(items.getByRole("button", { name: "다시 실행", exact: true })).toBeEnabled();
   await selectScenario(page, "별도 로그인");
-  await login.getByRole("group", { name: "시나리오 보기" }).getByRole("button", { name: "최근 실행", exact: true }).click();
-  await expect(login.locator(".api-run-result-steps")).not.toContainText("HTTP 201");
+  await expect(login.locator(".api-scn-step-list")).not.toContainText("HTTP 201");
 });
 
 test("saving a missing global refreshes selected scenario validation and enables execution", async ({ page }) => {
@@ -316,7 +312,7 @@ test("saving a missing global refreshes selected scenario validation and enables
   await expect(detail.getByRole("button", { name: "실행", exact: true })).toBeEnabled();
   await detail.getByRole("button", { name: "실행", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "전역변수 인증 · 통과" })).toBeVisible();
-  await expect(detail.locator(".api-run-result-steps")).toContainText("HTTP 201");
+  await expect(detail.locator(".api-scn-step-list")).toContainText("HTTP 201");
 });
 
 for (const openapi of ["3.0.0", "3.1.0"]) {

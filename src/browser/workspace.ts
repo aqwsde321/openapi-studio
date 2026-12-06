@@ -92,7 +92,7 @@ export class BrowserWorkspace {
         },
         onRequest: (request, id) => details.set(id, { ...details.get(id), request }),
         onResponse: (response, id) => details.set(id, { ...details.get(id), ...response }),
-        onProgress,
+        onProgress: event => onProgress?.({ ...event, steps: event.steps.map(step => ({ ...step, ...details.get(step.id) })) }),
         onVariables: value => { variables = value; },
         requestInput: request => new Promise(resolve => { this.pending = { request: { ...request, requestId: crypto.randomUUID() }, resolve }; }),
       });

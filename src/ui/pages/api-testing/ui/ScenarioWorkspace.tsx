@@ -96,7 +96,7 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
 
     </aside>
     {current ? <ScenarioDetail key={current.id} saved={current} preview={preview} snapshot={selectedSnapshot} catalogs={catalogs} serverNames={serverNames} inputs={inputs} busy={busy} checking={checking} running={running} progress={progress} error={error} notice={notice}
-      onInput={(name, value) => setInputs(previous => ({ ...previous, [name]: value }))} onRun={() => void run()}
+      onInput={(name, value) => setInputs(previous => ({ ...previous, [name]: value }))} onRun={() => void run()} onStop={() => workspace.cancel()}
       onRecheck={() => setRevision(value => value + 1)} />
       : <article className="api-request-panel api-scenario-detail"><div className="api-empty"><h3>{scenarios.length ? "시나리오를 고르세요" : "연결된 시나리오가 없습니다."}</h3><p>목록에서 고르면 실행 흐름과 최근 결과를 여기서 봅니다.</p>{!scenarios.length && <p>연결할 시나리오 목록이 있는지 확인해 주세요.</p>}</div>{error && <p className="api-warning" role="alert">{error}</p>}</article>}
     <ResizeHandle label="시나리오 목록 폭" container={columns} min={200} max={0.45} onChange={setWidth} />
