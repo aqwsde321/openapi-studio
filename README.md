@@ -4,37 +4,55 @@
 [![CI](https://github.com/aqwsde321/openapi-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aqwsde321/openapi-studio/actions/workflows/ci.yml)
 [![라이선스](https://img.shields.io/npm/l/openapi-studio.svg)](LICENSE)
 
-**백엔드 페이지에 붙이는 API 문서 + 시나리오 실행 도구입니다.**
+**백엔드 페이지에 붙이는 API 문서와 시나리오 실행 도구입니다.**
 
-기존 OpenAPI 명세를 연결하면 API를 검색하고 직접 호출할 수 있습니다. 여러 API를 이어 호출하는 시나리오는 YAML 파일로 두고, 웹에서 실행 흐름과 단계별 결과를 확인합니다. YAML은 AI 에이전트가 명세를 읽고 작성·검사·실행까지 할 수 있습니다.
+AI가 시나리오를 만들고, 사람은 화면에서 실행해 결과를 확인합니다.
 
-![로그인 → 항목 생성 → 조회 시나리오 실행](docs/images/scenario-run.gif)
+![시나리오 실행 결과: 단계별 요청·응답·검증](docs/images/scenario-run.gif)
+
+---
+
+## 이런 점이 좋습니다
+
+- **설치가 HTML 한 장입니다.** 별도 서버·회원가입·빌드 없이 기존 백엔드에 붙입니다.
+- **기존 명세를 그대로 씁니다.** OpenAPI 3.0/3.1 명세 주소만 연결하면 됩니다.
+- **AI가 시나리오를 작성합니다.** 에이전트가 명세를 읽고 YAML을 쓰고 검사하고 실행합니다.
+- **파일로 공유합니다.** YAML을 Git으로 관리해 팀이 같은 시나리오를 실행합니다.
+- **비밀번호는 파일에 남지 않습니다.** 민감한 값은 실행할 때 입력창으로 받습니다.
+
+---
 
 ## 주요 기능
 
-| 기능 | 할 수 있는 일 |
-|---|---|
-| API 문서·검색 | 경로·태그·설명·요청 필드 검색, Swagger UI에서 직접 요청 |
-| 시나리오 실행 | 로그인 → 생성 → 조회처럼 여러 API를 순서대로 호출 |
-| 응답값 연결 | 응답의 토큰·ID를 저장해 다음 요청에서 사용 |
-| 결과 확인 | 단계별 요청·응답, HTTP 상태와 검증 결과 확인 |
-| 파일 업로드 | JSON 외에 `multipart/form-data` 요청과 생성 테스트 파일 사용¹ |
-| 실행 입력 | 아이디·비밀번호처럼 파일에 남기면 안 되는 값은 실행할 때 입력창으로 받음 |
-| 파일로 공유 | YAML과 목록을 Git으로 관리하고 팀이 같은 시나리오 실행 |
-| AI 작성·검증 | 에이전트용 지침·스킬 설치, 작성한 YAML 검사, 허용한 개발 서버에서 직접 실행 |
+### API 문서
 
-**시나리오는 파일에서 작성하고 웹에서는 조회·실행만 합니다.** 별도 저장 서버나 회원가입은 필요 없습니다.
+- 경로·태그·설명·요청 필드로 API를 검색합니다.
+- 문서 화면에서 바로 요청을 보내고 응답을 확인합니다.
+- API 설명의 Mermaid 다이어그램을 그림으로 보여 줍니다.
 
-<details>
-<summary>API 검색 화면 보기</summary>
+![API 문서: 소개와 검색, Authorize](docs/images/api-docs.gif)
 
-![API 검색과 요청 형식 확인](docs/images/api-explore.gif)
+### 시나리오
 
-</details>
+- 로그인 → 생성 → 조회처럼 여러 API를 순서대로 실행합니다.
+- 앞 응답의 토큰·ID를 다음 요청에 이어 씁니다.
+- 단계별 요청·응답·HTTP 상태·검증 결과를 한눈에 봅니다.
 
-## 빠른 시작
+![실패한 실행: 검증 차이와 실패 내용 복사](docs/images/scenario-failure.gif)
 
-백엔드의 정적 리소스 경로에 `api-studio.html`을 만듭니다.
+### AI 연동
+
+- 에이전트 지침과 스킬을 한 번에 설치합니다.
+- 작성한 YAML을 검사하고, 허용한 개발 서버에서 직접 실행합니다.
+- 실패하면 내용을 복사해 에이전트에게 넘겨 고치게 합니다.
+
+![run 명령의 실패 출력](docs/images/cli-run.gif)
+
+---
+
+## 시작하기
+
+백엔드의 정적 리소스 폴더에 `api-studio.html`을 만들고 `spec-url`을 OpenAPI 명세 주소로 바꿉니다.
 
 ```html
 <!doctype html>
@@ -42,55 +60,48 @@
 <meta charset="UTF-8">
 <title>OpenAPI Studio</title>
 <body style="margin:0">
-  <openapi-studio spec-url="/v3/api-docs"></openapi-studio>
+  <openapi-studio spec-url="/v3/api-docs" scenarios-url="./api-scenarios/index.json"></openapi-studio>
   <script src="https://cdn.jsdelivr.net/npm/openapi-studio@latest/dist/openapi-studio.standalone.js"></script>
 </body>
 </html>
 ```
 
-`spec-url`을 실제 OpenAPI 명세(JSON/YAML) 주소로 바꾸고 서버에서 이 페이지를 여세요. Spring Boot 기본 설정이라면 `src/main/resources/static/api-studio.html`에 두고 `/api-studio.html`로 접속합니다.
+- Spring Boot라면 `src/main/resources/static/api-studio.html`에 두고 `/api-studio.html`로 엽니다.
+- 시나리오는 HTML 옆 `api-scenarios/index.json`에 YAML을 등록하면 **시나리오** 탭에 나타납니다.
+- 자세한 설정은 [설치·설정](docs/setup.md)에 있습니다.
 
-시나리오를 사용하려면 HTML 옆에 파일을 두고 목록 주소를 추가합니다.
+---
+
+## AI에게 맡기기
+
+설치부터 시나리오 작성 환경 준비까지 AI 코딩 도구에 맡길 수 있습니다.
 
 ```text
-정적 리소스 폴더/
-├── api-studio.html
-└── api-scenarios/
-    ├── index.json
-    └── login.yaml
+이 프로젝트에 OpenAPI Studio를 설치하고 시나리오 작성 환경을 준비해줘.
+아래 가이드를 읽고 순서대로 따라줘.
+https://github.com/aqwsde321/openapi-studio/blob/main/docs/ai-setup.md
 ```
 
-```html
-<openapi-studio spec-url="/v3/api-docs" scenarios-url="./api-scenarios/index.json"></openapi-studio>
-```
-
-`index.json`에 등록한 YAML이 **시나리오** 탭에 표시됩니다. 파일을 바꾼 뒤 서버에 반영하고 **프로젝트 다시 불러오기**를 누르면 됩니다. 개인용 파일은 Git에서 제외한 정적 폴더에 같은 방식으로 연결할 수 있습니다.
-
-## AI 에이전트로 시나리오 만들기
-
-시나리오는 사람이 편집기에서 만들지 않고 에이전트에게 요청합니다. 백엔드 프로젝트 루트에서 한 번 준비하면 에이전트가 가이드를 따라 작성합니다.
-
-```bash
-npx openapi-studio init src/main/resources/static/api-scenarios
-```
-
-`index.json`, 작성 가이드(`docs/api-scenarios.md`), 에이전트 지침(`AGENTS.md`)과 Claude Code 스킬을 만듭니다. 이미 있는 파일은 덮어쓰지 않습니다. 이후 "로그인하고 상품을 만든 뒤 조회하는 시나리오 만들어줘"처럼 요청하면 에이전트가 아래 명령으로 확인합니다.
+- 설치 뒤에는 "로그인하고 상품을 만든 뒤 조회하는 시나리오 만들어줘"처럼 요청합니다.
+- 명령 옵션은 [시나리오 작성 가이드](docs/scenarios.md)에 있습니다.
 
 | 명령 | 하는 일 |
 |---|---|
-| `npx openapi-studio validate <폴더>` | YAML 문법, 단계 참조, 실행 입력 선언, `index.json` 등록을 검사 |
-| `npx openapi-studio run <파일> --base-url http://localhost:8080` | 시나리오를 실제로 실행하고 실패한 단계의 요청·응답·검증 차이를 출력 |
+| `npx openapi-studio init <폴더>` | 시나리오 목록, 가이드, 에이전트 지침, 스킬을 만듭니다. |
+| `npx openapi-studio validate <폴더>` | 작성한 YAML을 검사합니다. |
+| `npx openapi-studio run <파일> --base-url <주소>` | 허용한 서버에서 실제로 실행하고 실패 내용을 출력합니다. |
 
-`run`은 기본으로 `localhost`만 호출하며 다른 개발 서버는 `--allow-host`로 직접 허용해야 합니다. 토큰·비밀번호는 출력에서 가려집니다. 화면에서 실행해 실패한 경우에는 **실패 내용 복사** 버튼으로 같은 내용을 에이전트에게 붙여 넣을 수 있습니다. Node 20 이상이 필요하며, 없으면 가이드의 점검 목록으로 대신합니다.
+---
 
-## 자세히 보기
+## 문서
 
-- [설치·설정](docs/setup.md): 전체 HTML, AI 설치 프롬프트, 옵션, 인증·CORS, 지원 범위
-- [지원 범위](docs/compatibility.md): 되는 것과 안 되는 것(명세·본문·파라미터·인증)
-- [시나리오 작성](docs/scenarios.md): YAML 규칙·예제, 실행 입력, 에이전트 작성·실행 절차, 팀 공유·개인용 폴더
-- [개발·배포](CONTRIBUTING.md): 로컬 실행, 빌드, JavaScript 초기화 API
+- [설치·설정](docs/setup.md): 전체 HTML, 속성, 인증·CORS
+- [AI 설정 가이드](docs/ai-setup.md): AI에게 설치를 맡기는 절차
+- [시나리오 작성](docs/scenarios.md): YAML 규칙, 실행 입력, 에이전트 작성·실행 절차
+- [지원 범위](docs/compatibility.md): 되는 것과 안 되는 것
+- [개발·배포](CONTRIBUTING.md): 로컬 실행, 빌드, 초기화 API
 - [변경 이력](CHANGELOG.md) · [npm](https://www.npmjs.com/package/openapi-studio)
 
-OpenAPI 3.0/3.1을 지원합니다. ¹ 파일 업로드와 조회·실행 전용 시나리오 화면은 현재 저장소 개발 버전 기준이며, CDN은 해당 변경을 포함한 배포 버전이 필요합니다.
+OpenAPI 3.0/3.1을 지원하며 Swagger 2.0은 지원하지 않습니다. 파일 업로드와 AI 명령(`init`·`validate`·`run`)은 다음 배포 버전부터 쓸 수 있습니다.
 
 MIT License · [라이선스](LICENSE)

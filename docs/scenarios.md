@@ -32,15 +32,7 @@ docs/
 
 `templates/api-studio.html`과 `templates/api-scenarios/index.json`을 시작점으로 사용합니다. `spec-url`은 실제 명세 URL로 바꾸고, 페이지의 `scenarios-url="./api-scenarios/index.json"`을 유지하거나 실제 목록 URL로 바꿉니다. 기존 파일을 덮어쓰지 않습니다.
 
-프로젝트 루트에서 `npx openapi-studio init <시나리오 폴더>`를 실행하면 `index.json`, 이 가이드(`docs/api-scenarios.md`), 에이전트 스킬(`.claude/skills/openapi-studio-scenarios/`), 아래 지침을 한 번에 준비합니다. 이미 있는 파일은 덮어쓰지 않습니다. 직접 하려면 프로젝트의 기존 에이전트 지침 파일에 다음 내용을 추가합니다. 지침 파일이 없다면 프로젝트 루트에 `AGENTS.md`를 만들고 참조를 남깁니다.
-
-```text
-API 시나리오를 만들거나 수정하기 전에 docs/api-scenarios.md를 읽는다.
-실제 OpenAPI 명세를 기준으로 YAML을 작성하고 지정된 api-scenarios 폴더에 저장한다.
-새 파일·이름 변경·삭제는 index.json에도 반영한다.
-실제 토큰·비밀번호·개인정보를 YAML에 넣지 않는다.
-시나리오 작성과 API 실행을 구분한다. 실행은 사용자가 허용한 개발·로컬 서버에서만 `npx openapi-studio run`으로 하고, 운영 서버에는 실행하지 않는다.
-```
+프로젝트 루트에서 `npx openapi-studio init <시나리오 폴더>`를 실행하면 `index.json`, 이 가이드(`docs/api-scenarios.md`), 에이전트 지침, Claude Code 스킬(`.claude/skills/openapi-studio-scenarios/`)을 한 번에 준비합니다. 이미 있는 파일은 덮어쓰지 않습니다. 설치되는 지침 문구는 패키지의 `templates/agent/instructions.md`에 있습니다. 설정 전체를 AI에게 맡기려면 [AI 설정 가이드](ai-setup.md)를 따릅니다.
 
 ## 파일 목록
 
@@ -228,8 +220,8 @@ npx openapi-studio run api-scenarios/users/list.yaml --base-url http://localhost
 4. 정적 리소스 갱신 방법에 따라 서버에 반영하고 Studio에서 **프로젝트 다시 불러오기**를 누릅니다.
 5. 선택한 시나리오의 문법·필수값·API 연결 안내를 확인합니다. 목록 표시는 API 실행 성공을 의미하지 않습니다. 실행 요청이 없으면 API를 호출하지 않습니다.
 6. 생성·수정한 경로와 확인 결과, 미확인 항목을 보고합니다.
-7. 사용자가 개발·로컬 서버 실행을 허용했다면 `run` 명령으로 직접 실행하고, 실패하면 출력된 단계·요청·응답·검증 차이를 읽고 YAML을 고쳐 다시 실행합니다(아래 "에이전트가 직접 실행하기").
-8. 사용자가 화면에서 실행했는데 실패했다면, 사용자가 Studio의 **실패 내용 복사** 버튼으로 복사해 붙여 넣은 내용(실패한 단계의 요청·응답·검증 차이, 토큰·비밀번호는 가려짐)을 읽고 원인을 찾아 YAML을 고칩니다. 명세와 실제 응답이 다르면 YAML이 아니라 그 차이를 보고합니다.
+7. 사용자가 개발·로컬 서버 실행을 허용했다면 `run`으로 직접 실행하고, 실패하면 출력을 읽고 고쳐 다시 실행합니다.
+8. 사용자가 화면의 **실패 내용 복사**로 붙여 넣은 내용이 있으면 같은 방식으로 원인을 찾아 고치고, 명세와 실제 응답이 다르면 그 차이를 보고합니다.
 
 ### 작성 후 점검 목록
 

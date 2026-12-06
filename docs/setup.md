@@ -36,36 +36,7 @@
 
 ### AI로 설정하기
 
-프로젝트를 읽을 수 있는 AI 코딩 도구에 아래 프롬프트를 전달하면 됩니다.
-
-```text
-현재 프로젝트에 OpenAPI Studio와 프로젝트 시나리오 폴더를 추가해줘.
-
-- 프로젝트가 제공하는 OpenAPI 3.0/3.1 명세의 JSON/YAML 주소를 찾아줘.
-  Swagger UI가 있다면 그 화면이 불러오는 명세를 사용해줘.
-  명세가 없거나 Swagger 2.0만 제공한다면 먼저 알려줘.
-- 이 프로젝트에서 정적 HTML을 제공하는 경로에 api-studio.html을 만들어줘.
-- 같은 정적 리소스 경로에 api-scenarios/ 폴더와 index.json을 만들어줘.
-  목록의 초기 내용은 {"version":1,"scenarios":[]}이야. 기존 파일은 보존해줘.
-- HTML에 아래 태그와 스크립트를 넣고, spec-url을 찾은 명세 주소로 바꿔줘.
-  scenarios-url은 HTML 기준 상대 경로야. 프로젝트의 실제 제공 URL에 맞춰줘.
-
-  <openapi-studio spec-url="/openapi.json" scenarios-url="./api-scenarios/index.json"></openapi-studio>
-  <script src="https://cdn.jsdelivr.net/npm/openapi-studio@latest/dist/openapi-studio.standalone.js"></script>
-
-- OpenAPI Studio의 docs/scenarios.md를 읽고 프로젝트의 docs/api-scenarios.md에
-  작성 규칙, 실제 저장 폴더, 목록·페이지 URL, 갱신 방법을 기록해줘.
-  원문: https://github.com/aqwsde321/openapi-studio/blob/main/docs/scenarios.md
-  npm 패키지에도 docs/scenarios.md와 templates/가 포함돼 있어.
-- 프로젝트의 기존 에이전트 지침 파일에 시나리오 작성 전 이 가이드를 읽도록 추가해줘.
-  지침 파일이 없다면 루트 AGENTS.md에 참조를 남겨줘. 기존 내용은 보존해줘.
-- 실제 명세와 일치하는 안전한 조회 시나리오 하나를 YAML로 만들고 index.json에 등록해줘.
-  예제 API 경로를 그대로 사용하거나 토큰·비밀번호·실제 개인정보를 파일에 넣지 마.
-  실행은 명시적으로 요청받았을 때만 해줘. 적절한 조회 API가 없으면 목록을 비워둬.
-- 페이지는 가능하면 API와 같은 origin에서 제공하고, 기존 인증·접근 권한을 유지해줘.
-  YAML과 목록 파일에도 같은 접근 권한을 적용해줘.
-- 적용 후 실제 생성 경로, 접속 URL, 시나리오가 목록에 표시되는지 확인한 결과를 알려줘.
-```
+AI에게 맡기는 방법은 [AI 설정 가이드](ai-setup.md)에 있습니다.
 
 ## 설정
 
@@ -107,9 +78,4 @@ API 설명에 ```` ```mermaid ```` 블록을 쓴다면 `mermaid` 속성을 추�
 
 ## 지원 범위
 
-- OpenAPI 3.0 / 3.1 (Swagger 2.0 명세는 지원하지 않습니다)
-- 명세는 5MB 이하의 JSON/YAML 문서 하나로 제공합니다. 외부 `$ref`가 있다면 하나의 문서로 묶어야 합니다.
-- 백엔드 서버 1개, JSON 및 `multipart/form-data` 요청 본문
-- 파일 업로드는 현재 저장소 개발 버전에 포함됩니다. CDN 사용 시 해당 기능을 포함한 배포 버전이 필요합니다.
-- 첨부 내용은 Base64로 YAML에 포함됩니다. 파일당 최대 5MB이며 전체 시나리오 YAML은 1MB 이하입니다. 생성 테스트 파일은 생성 설정을 저장합니다.
-- 한 페이지에 Studio 1개
+되는 것과 안 되는 것은 [지원 범위](compatibility.md)에 정리했습니다.
