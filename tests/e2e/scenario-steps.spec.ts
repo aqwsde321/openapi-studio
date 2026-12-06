@@ -46,3 +46,15 @@ test("failed steps automatically show their response, and later skipped steps st
   await expect(skipped).toContainText("앞 단계가 실패");
   await expect(skipped.getByRole("tablist")).toHaveCount(0);
 });
+
+test("a failed run offers a copyable failure report without credentials", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route("**/demo-api/items", route => route.fulfill({ status: 500, json: { message: "sample failure" } }));
+  const detail = await openScenario(page);
+  await expect(detail.getByRole("button", { name: "실패 내용 복사" })).toHaveCount(0);
+  await detail.getByRole("button", { name: "실행", exact: true }).click();
+  await detail.getByRole("button", { name: "실패 내용 복사" }).click();
+  await expect(detail.getByRole("button", { name: "복사됨" })).toBeVisible();
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toContain("2단계에서 실패"); expect(text).toContain("sample failure");
+});

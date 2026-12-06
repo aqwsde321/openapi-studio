@@ -1,3 +1,4 @@
+import { failureReport } from "../../../entities/api-testing/lib/failure-report";
 import { useState } from "react";
 import type { RunOptions } from "../../../../core/execution";
 import { Icon } from "../../../shared/ui/Icon";
@@ -32,9 +33,11 @@ export function ScenarioDetail({ saved, preview, snapshot, catalogs, serverNames
   const [yamlOpen, setYamlOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
+  const [reportCopied, setReportCopied] = useState(false);
   const issues = preview?.executionIssues ?? [];
   const canRun = Boolean(preview && !saved.draft && !preview.issues.length && !issues.length);
   const result = snapshot?.result;
+  const report = result && !running ? failureReport((snapshot?.preview ?? preview)?.scenario ?? { name: saved.name, steps: [] } as never, result) : "";
   const yaml = preview ? stringifyScenario(preview.scenario, false, step => operationForStep(step, catalogs, {}), serverNames) : saved.source;
   const focusStep = (index: number) => {
     const stepId = preview?.scenario.steps[index]?.id;
@@ -45,6 +48,7 @@ export function ScenarioDetail({ saved, preview, snapshot, catalogs, serverNames
       <div><h2 title={saved.name}>{saved.name}</h2><p className="api-description">{preview?.scenario.description ?? ""}</p></div>
       <div className="api-actions api-detail-actions">
         {result && !running && <span className={`api-scn-result-badge is-${result.status}`}><strong>{runStatusName(result.status)}</strong>{snapshot && <small>{completedLabel(snapshot.completedAt)}</small>}</span>}
+        {report && <button type="button" className="api-copy-failure" title="실패한 단계의 요청·응답·검증 결과를 복사합니다. 토큰과 비밀번호는 가려집니다." onClick={async () => { try { await navigator.clipboard.writeText(report); setReportCopied(true); setTimeout(() => setReportCopied(false), 2000); } catch { setCopyError("복사하지 못했습니다."); } }}><Icon name="content_copy" size={16} />{reportCopied ? "복사됨" : "실패 내용 복사"}</button>}
         <span className="api-action-group" role="group" aria-label="실행"><button type="button" className="api-primary" disabled={busy || checking || !canRun} onClick={onRun}><Icon name="play_arrow" size={16} />{running ? "실행 중…" : result ? "다시 실행" : "실행"}</button></span>
       </div>
     </header>

@@ -5,6 +5,7 @@ export type IconName =
   | "add_link"
   | "auto_fix_high"
   | "close"
+  | "content_copy"
   | "data_object"
   | "drag_indicator"
   | "dynamic_form"
@@ -31,6 +32,7 @@ const CONTENT: Record<IconName, ReactNode> = {
     <path d="m14.7 4.3 5 5L9.5 19.5H4.5v-5L14.7 4.3Zm-8.8 11v2.2h2.2l8.8-8.8-2.2-2.2-8.8 8.8Z" />
     <path d="M5 3v4M3 5h4m13 9v4m-2-2h4" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
   </>,
+  content_copy: <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1Zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2Zm0 16H8V7h11v14Z" />,
   close: <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />,
   data_object: <>
     <path d="M7 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2v-2H5V6h2V4Zm10 0v2h2v12h-2v2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2Z" />
