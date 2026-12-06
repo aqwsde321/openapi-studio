@@ -55,7 +55,7 @@ test("project file errors keep API docs available and allow retry without losing
   await expect(list(page).getByText("로그인 후 항목 생성·조회", { exact: true })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   fail = true; await page.getByRole("button", { name: "시나리오 새로고침" }).click();
-  await expect(page.getByRole("alert")).toContainText("기존 목록을 유지");
+  await expect(page.getByRole("alert")).toContainText("이전 내용 유지");
   await expect(list(page).getByText("로그인 후 항목 생성·조회", { exact: true })).toBeVisible();
 });
 

@@ -35,7 +35,7 @@ test("project files load with metadata, stable URL identities and explicit brows
     assert.equal(new Headers(init.headers).has("Authorization"), false);
     return url === manifestUrl ? Response.json({ version: 1, scenarios: [{ file: "auth/login.yaml", groupPath: ["인증"], tags: ["회귀"] }, { file: "other.yaml" }] }) : new Response(yaml);
   });
-  const first = await load(); const second = await load();
+  const first = (await load()).items; const second = (await load()).items;
   assert.equal(first.length, 2); assert.deepEqual(first.map(item => item.id), second.map(item => item.id));
   assert.notEqual(first[0].id, first[1].id); // Identical YAML names must not collide.
   assert.equal(first[0].sourceUrl, "https://backend.test/studio/api-scenarios/auth/login.yaml");
@@ -57,32 +57,81 @@ test("invalid manifests, duplicate files and off-folder paths fail before reques
   }
 });
 
-test("HTTP, malformed YAML, oversized files and aborted loads report failures", async t => {
+test("a missing manifest or an aborted load still fails the whole load", async t => {
   t.mock.method(globalThis, "fetch", async () => new Response("", { status: 401 }));
   await assert.rejects(load(), /HTTP 401/);
-  for (const source of ["name: [broken", "x".repeat(1_000_001)]) {
-    t.mock.method(globalThis, "fetch", async (url: string) => url === manifestUrl ? Response.json({ version: 1, scenarios: [{ file: "broken.yaml" }] }) : new Response(source));
-    await assert.rejects(load(), /broken.yaml/);
-  }
   const controller = new AbortController(); controller.abort();
   t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => { init.signal!.throwIfAborted(); return new Response(); });
   await assert.rejects(loadProjectScenarios(manifestUrl, "same-origin", parseScenario, {}, controller.signal));
 });
 
-test("refresh replaces project files atomically and ignores legacy browser scenarios", async t => {
+test("a broken, oversized or unreachable file is reported without hiding the other scenarios", async t => {
+  const bodies: Record<string, () => Response> = {
+    "a.yaml": () => new Response(yaml),
+    "broken.yaml": () => new Response("name: [broken"),
+    "big.yaml": () => new Response("x".repeat(1_000_001)),
+    "missing.yaml": () => new Response("", { status: 404 }),
+    "z.yaml": () => new Response(yaml),
+  };
+  t.mock.method(globalThis, "fetch", async (url: string) => url === manifestUrl
+    ? Response.json({ version: 1, scenarios: Object.keys(bodies).map(file => ({ file })) })
+    : bodies[url.split("/").pop()!]());
+  const { items, failures } = await load();
+  assert.deepEqual(items.map(item => item.sourceUrl!.split("/").pop()), ["a.yaml", "z.yaml"]);
+  assert.deepEqual(failures.map(failure => failure.file), ["broken.yaml", "big.yaml", "missing.yaml"]);
+  assert.match(failures[2].message, /HTTP 404/);
+  assert.match(failures[1].message, /1MB/);
+});
+
+test("a file that fails on refresh keeps its previously loaded content and is marked as kept", async t => {
+  let broken = false;
+  t.mock.method(globalThis, "fetch", async (url: string) => url === manifestUrl
+    ? Response.json({ version: 1, scenarios: [{ file: "a.yaml" }, { file: "b.yaml" }] })
+    : new Response(broken && url.endsWith("b.yaml") ? "name: [broken" : yaml));
+  const first = await load();
+  broken = true;
+  const again = await loadProjectScenarios(manifestUrl, "include", parseScenario, {}, new AbortController().signal, first.items);
+  assert.deepEqual(again.items.map(item => item.id), first.items.map(item => item.id));
+  assert.equal(again.items[1], first.items[1]);
+  assert.deepEqual(again.failures.map(failure => [failure.file, failure.kept]), [["b.yaml", true]]);
+  // Without a previous copy there is nothing to keep.
+  assert.deepEqual((await load()).failures.map(failure => [failure.file, failure.kept]), [["b.yaml", false]]);
+});
+
+test("files load in parallel with a limit and keep the manifest order", async t => {
+  let running = 0, peak = 0;
+  const files = Array.from({ length: 12 }, (_, index) => `s${index}.yaml`);
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url === manifestUrl) return Response.json({ version: 1, scenarios: files.map(file => ({ file })) });
+    running++; peak = Math.max(peak, running);
+    await new Promise(resolve => setTimeout(resolve, url.endsWith("s0.yaml") ? 30 : 5));
+    running--;
+    return new Response(yaml);
+  });
+  const { items } = await load();
+  assert.deepEqual(items.map(item => item.sourceUrl!.split("/").pop()), files);
+  assert.ok(peak > 1 && peak <= 6, `peak ${peak}`);
+});
+
+test("refresh replaces the project list, keeps working files when one breaks, and ignores legacy browser scenarios", async t => {
   const { data, workspace } = setup();
   let files = ["a.yaml"]; let source = yaml; let broken = false;
   t.mock.method(globalThis, "fetch", async (url: string) => url === manifestUrl
     ? Response.json({ version: 1, scenarios: files.map(file => ({ file })) })
     : new Response(broken && url.endsWith("b.yaml") ? "name: [broken" : source));
-  await workspace.reloadProjectScenarios();
+  assert.deepEqual(await workspace.reloadProjectScenarios(), []);
   const [project] = await workspace.bridge.listScenarios(workspace.config.project.id);
   assert.equal(data.scenarios.length, 0);
   const copy = { ...project, id: "browser-copy", name: "브라우저 사본", sourceUrl: undefined };
   data.scenarios.push(copy);
   files = ["a.yaml", "b.yaml"]; broken = true;
-  await assert.rejects(workspace.reloadProjectScenarios(), /b.yaml/);
+  const failures = await workspace.reloadProjectScenarios();
+  assert.deepEqual(failures.map(failure => [failure.file, failure.kept]), [["b.yaml", false]]);
   assert.deepEqual((await workspace.bridge.listScenarios(workspace.config.project.id)).map(item => item.name), [project.name]);
+  broken = false; await workspace.reloadProjectScenarios(); broken = true;
+  assert.deepEqual((await workspace.reloadProjectScenarios()).map(failure => [failure.file, failure.kept]), [["b.yaml", true]]);
+  assert.equal((await workspace.bridge.listScenarios(workspace.config.project.id)).length, 2);
+  files = ["a.yaml", "b.yaml"];
   files = ["a.yaml"]; broken = false; source = yaml.replace("로그인 후 항목 생성·조회", "수정된 프로젝트");
   await workspace.reloadProjectScenarios();
   const updated = await workspace.bridge.listScenarios(workspace.config.project.id);

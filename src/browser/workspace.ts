@@ -6,7 +6,7 @@ import type { ApiCatalog, ApiTestingBridge, ApiScenarioPreview, ApiScenarioResul
 import { docInputFromRequest } from "../core/shared/doc-inputs";
 import { StudioStorage } from "./storage";
 import type { resolveConfiguration } from "./config";
-import { loadProjectScenarios } from "./project-scenarios";
+import { loadProjectScenarios, type ProjectScenarioFailure } from "./project-scenarios";
 
 type Configuration = ReturnType<typeof resolveConfiguration>;
 export class BrowserWorkspace {
@@ -16,16 +16,18 @@ export class BrowserWorkspace {
   pending: { request: ApiScenarioInputRequest; resolve: (value: Json | undefined) => void } | null = null;
   constructor(readonly config: Configuration, readonly catalog: ApiCatalog, readonly storage: Pick<StudioStorage, "read" | "update" | "close">) {}
   private idle() { if (this.active) throw new Error("실행 중에는 설정을 변경할 수 없습니다"); }
-  async reloadProjectScenarios(): Promise<void> {
+  /** Replaces the project list; returns the files that could not be loaded (the rest still load). */
+  async reloadProjectScenarios(): Promise<ProjectScenarioFailure[]> {
     this.idle();
-    if (!this.config.scenariosUrl) return;
+    if (!this.config.scenariosUrl) return [];
     if (this.projectLoad) throw new Error("프로젝트 시나리오를 불러오는 중입니다");
     const controller = new AbortController(); this.projectLoad = controller;
     try {
-      const items = await loadProjectScenarios(this.config.scenariosUrl, this.config.credentials, source => this.normalize(source),
-        { [this.config.scope.serverId]: this.config.project.servers[0].name }, controller.signal);
+      const { items, failures } = await loadProjectScenarios(this.config.scenariosUrl, this.config.credentials, source => this.normalize(source),
+        { [this.config.scope.serverId]: this.config.project.servers[0].name }, controller.signal, this.projectScenarios);
       controller.signal.throwIfAborted(); this.idle();
       this.projectScenarios = items;
+      return failures;
     } finally { this.projectLoad = null; }
   }
   normalize(source: string): Scenario {

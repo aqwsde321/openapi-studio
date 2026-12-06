@@ -11,14 +11,25 @@ export const manifestSchema = z.object({
   }).strict()).max(100),
 }).strict();
 
-/** Project files are a read-only snapshot, separate from browser-owned scenarios. */
+/** A listed file that could not be read or parsed; the other files still load. */
+/** `kept`: the previously loaded copy of this file stays in the list. */
+export type ProjectScenarioFailure = { file: string; message: string; kept: boolean };
+export type ProjectScenarioLoad = { items: SavedApiScenario[]; failures: ProjectScenarioFailure[] };
+const maxConcurrentReads = 6;
+
+/**
+ * Project files are a read-only snapshot, separate from browser-owned scenarios.
+ * A bad manifest or an aborted load fails as a whole; a bad file is reported in `failures`
+ * and keeps its copy from `previous`, so a refresh never loses a scenario that was loaded.
+ */
 export async function loadProjectScenarios(
   manifestUrl: string,
   credentials: RequestCredentials,
   normalize: (source: string) => Scenario,
   serverNames: Record<string, string>,
   signal: AbortSignal,
-): Promise<SavedApiScenario[]> {
+  previous: SavedApiScenario[] = [],
+): Promise<ProjectScenarioLoad> {
   const read = async (url: string) => {
     const response = await fetch(url, { credentials, cache: "no-store", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -39,17 +50,31 @@ export async function loadProjectScenarios(
     seen.add(url.href);
     return { ...entry, url: url.href };
   });
-  const items: SavedApiScenario[] = [];
-  for (const entry of entries) {
-    try {
-      const scenario = normalize(await read(entry.url));
-      const id = `project:${entry.url}`;
-      items.push({
-        id, name: scenario.name, source: stringifyScenario({ ...scenario, id }, true, undefined, serverNames),
-        sourceUrl: entry.url, bindings: {}, updatedAt: new Date().toISOString(),
-        groupPath: entry.groupPath, tags: entry.tags,
-      });
-    } catch (error) { throw new Error(`${entry.file}: ${error instanceof Error ? error.message : String(error)}`); }
-  }
-  return items;
+  const loaded = new Array<SavedApiScenario | undefined>(entries.length);
+  const failed = new Array<ProjectScenarioFailure | undefined>(entries.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < entries.length) {
+      const index = next++;
+      const entry = entries[index];
+      try {
+        const scenario = normalize(await read(entry.url));
+        const id = `project:${entry.url}`;
+        loaded[index] = {
+          id, name: scenario.name, source: stringifyScenario({ ...scenario, id }, true, undefined, serverNames),
+          sourceUrl: entry.url, bindings: {}, updatedAt: new Date().toISOString(),
+          groupPath: entry.groupPath, tags: entry.tags,
+        };
+      } catch (error) {
+        signal.throwIfAborted();
+        const kept = previous.find(item => item.id === `project:${entry.url}`);
+        loaded[index] = kept;
+        failed[index] = { file: entry.file, message: error instanceof Error ? error.message : String(error), kept: Boolean(kept) };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(maxConcurrentReads, entries.length) }, worker));
+  signal.throwIfAborted();
+  const items = loaded.filter((item): item is SavedApiScenario => Boolean(item));
+  return { items, failures: failed.filter((failure): failure is ProjectScenarioFailure => Boolean(failure)) };
 }

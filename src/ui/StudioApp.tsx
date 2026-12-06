@@ -28,8 +28,10 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
   const consumeRun = useCallback(() => setRunSaved(null), []);
   const reloadProject = useCallback(async () => {
     setProjectLoading(true); setProjectError("");
-    try { await workspace.reloadProjectScenarios(); }
-    catch (error) { setProjectError(`프로젝트 시나리오를 갱신하지 못했습니다. 기존 목록을 유지합니다. ${message(error)}`); }
+    try {
+      const failures = await workspace.reloadProjectScenarios();
+      if (failures.length) setProjectError(`시나리오 ${failures.length}개를 불러오지 못했습니다. 나머지는 정상 표시되고, 이전에 불러온 파일은 기존 목록을 유지합니다. ${failures.map(failure => `${failure.file}: ${failure.message}${failure.kept ? " (이전 내용 유지)" : ""}`).join(" / ")}`);
+    } catch (error) { setProjectError(`프로젝트 시나리오를 갱신하지 못했습니다. 기존 목록을 유지합니다. ${message(error)}`); }
     finally { setProjectLoading(false); }
     await refresh();
   }, [workspace, refresh]);
