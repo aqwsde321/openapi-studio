@@ -22,6 +22,7 @@ import { buildSpec } from "../lib/swagger-request";
 import { submitMethods, createSwaggerPlugin } from "./swagger-plugin";
 import { LoadingSpinner } from "../../../shared/ui/LoadingSpinner";
 
+
 const StableSwaggerUI = memo(SwaggerUI);
 const emptyCatalogs: Record<string, ApiCatalog | null> = {};
 
@@ -280,6 +281,41 @@ export function ApiDocumentation({ catalog, scope, bridge, baseUrl, busy, onBusy
     };
   }, [bridge, onBusy, onRunAction, ownsRunAction, scope.environmentId, scope.projectId, scope.serverId]);
 
+  const documentContent = <div className="api-swagger-renderer" hidden={composing && composeView === "edit"} data-scroll="light">
+      {composing && project.servers.length > 1 && <div className="api-compose-server-switch">
+        <label>API 문서 서버<select aria-label="Swagger 서버" value={composeServerId} disabled={saving || composeCatalogLoading} onChange={event => {
+          const nextServerId = event.target.value;
+          setComposeServerId(nextServerId);
+          setActiveStepId(null);
+          setNotice("");
+          window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}#/`);
+        }}>{project.servers.map(server => <option key={server.id} value={server.id}>{server.name}</option>)}</select></label>
+        <code>{displayBaseUrl || "기본 주소 없음"}</code>
+        {composeCatalogLoading && <small>명세를 불러오는 중…</small>}
+      </div>}
+      {displayCatalog ? <StableSwaggerUI
+        key={`${scope.environmentId}:${composeServerId}:${displayCatalog.importedAt}`}
+        spec={spec}
+        plugins={plugins}
+        onComplete={onComplete}
+        // Docs start folded: every rendered operation re-computes on each keystroke in Try it out.
+        // The composer has no Try it out, so it keeps the list open for picking APIs.
+        docExpansion={composing ? "list" : "none"}
+        // The URL hash is kept by swagger-deep-link (user clicks only); Swagger's own deep linking
+        // would also rewrite it whenever search or "expand all" opens tags.
+        deepLinking={false}
+        filter
+        displayRequestDuration
+        validatorUrl={null}
+        defaultModelsExpandDepth={-1}
+        defaultModelExpandDepth={1}
+        // While composing the docs are for reading and adding APIs; values are set in step 2.
+        supportedSubmitMethods={composing ? [] : submitMethods}
+        showExtensions={false}
+        showCommonExtensions={false}
+      /> : composeCatalogLoading ? <LoadingSpinner label="선택한 서버의 API 문서를 준비하는 중…" /> : <div className="api-empty api-compose-server-empty"><h2>API 명세를 가져오세요</h2><p>선택한 서버·환경에 API 명세가 없습니다.</p>{onOpenSpecs && <div className="api-actions"><button type="button" className="api-primary" onClick={onOpenSpecs}>API 문서로 이동</button></div>}</div>}
+    </div>;
+
   return <section className="api-documentation api-swagger-ui" aria-label="API 문서 목록" onClick={handleSwaggerClick}
     onClickCapture={event => {
       if (!composing || !(event.target instanceof Element)) return;
@@ -330,40 +366,7 @@ export function ApiDocumentation({ catalog, scope, bridge, baseUrl, busy, onBusy
       </section>
     </div>}
     <div ref={layoutRef} className={composing ? `api-compose-layout${composeView === "select" ? " api-selection-layout" : " api-edit-layout"}` : undefined} style={composing && composeView === "edit" && summaryWidth !== null ? { "--api-summary-width": `${summaryWidth}px` } as CSSProperties : undefined}>
-    <div className="api-swagger-renderer" hidden={composing && composeView === "edit"} data-scroll="light">
-      {composing && project.servers.length > 1 && <div className="api-compose-server-switch">
-        <label>API 문서 서버<select aria-label="Swagger 서버" value={composeServerId} disabled={saving || composeCatalogLoading} onChange={event => {
-          const nextServerId = event.target.value;
-          setComposeServerId(nextServerId);
-          setActiveStepId(null);
-          setNotice("");
-          window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}#/`);
-        }}>{project.servers.map(server => <option key={server.id} value={server.id}>{server.name}</option>)}</select></label>
-        <code>{displayBaseUrl || "기본 주소 없음"}</code>
-        {composeCatalogLoading && <small>명세를 불러오는 중…</small>}
-      </div>}
-      {displayCatalog ? <StableSwaggerUI
-        key={`${scope.environmentId}:${composeServerId}:${displayCatalog.importedAt}`}
-        spec={spec}
-        plugins={plugins}
-        onComplete={onComplete}
-        // Docs start folded: every rendered operation re-computes on each keystroke in Try it out.
-        // The composer has no Try it out, so it keeps the list open for picking APIs.
-        docExpansion={composing ? "list" : "none"}
-        // The URL hash is kept by swagger-deep-link (user clicks only); Swagger's own deep linking
-        // would also rewrite it whenever search or "expand all" opens tags.
-        deepLinking={false}
-        filter
-        displayRequestDuration
-        validatorUrl={null}
-        defaultModelsExpandDepth={-1}
-        defaultModelExpandDepth={1}
-        // While composing the docs are for reading and adding APIs; values are set in step 2.
-        supportedSubmitMethods={composing ? [] : submitMethods}
-        showExtensions={false}
-        showCommonExtensions={false}
-      /> : composeCatalogLoading ? <LoadingSpinner label="선택한 서버의 API 문서를 준비하는 중…" /> : <div className="api-empty api-compose-server-empty"><h2>API 명세를 가져오세요</h2><p>선택한 서버·환경에 API 명세가 없습니다.</p>{onOpenSpecs && <div className="api-actions"><button type="button" className="api-primary" onClick={onOpenSpecs}>API 문서로 이동</button></div>}</div>}
-    </div>
+    {documentContent}
     {composing && composeView === "select" && <aside className="api-selection-basket" aria-label="선택한 API" data-scroll="light">
       <h2>선택한 API · {draft.steps.length}개</h2>
       <p className="api-compose-legend"><Icon name="add" size={14} />로 추가 · <Icon name="expand_more" size={14} />로 상세 열기 · 요청값은 2단계에서 설정</p>

@@ -313,6 +313,7 @@ export function createSwaggerPlugin(options: {
         </div>;
       },
       operation: (Original: SwaggerComponent) => function AccessibleOperation(props: any) {
+        const host = useRef<HTMLDivElement>(null);
         const operation = props.operation as SwaggerMap | undefined;
         const path = textValue(mapValue(operation, "path"));
         const method = textValue(mapValue(operation, "method"));
@@ -323,7 +324,7 @@ export function createSwaggerPlugin(options: {
         // Say why it matched when the reason isn't on screen: a pasted URL's path values, or a parameter / body field.
         useLayoutEffect(() => {
           if (!operationId) return;
-          const block = [...document.querySelectorAll<HTMLElement>(".api-swagger-renderer .opblock")].find(element => element.id.endsWith(`-${operationId}`));
+          const block = host.current?.querySelector<HTMLElement>(".opblock");
           const wrapper = block?.querySelector(".opblock-summary-path-description-wrapper");
           if (!wrapper) return;
           const reason = explainApiSearch({ method, path, tag, ...fieldsOf(method, path) }, parseApiSearch(phrase, options.baseUrlRef.current));
@@ -344,8 +345,7 @@ export function createSwaggerPlugin(options: {
         }, [phrase, operationId, isShown]);
         useLayoutEffect(() => {
           if (!tag || !operationId) return;
-          const target = [...document.querySelectorAll<HTMLElement>(".api-swagger-renderer .opblock")]
-            .find(element => element.id.endsWith(`-${operationId}`));
+          const target = host.current?.querySelector<HTMLElement>(".opblock");
           if (target) {
             target.dataset.studioPath = path;
             target.dataset.studioMethod = method;
@@ -355,7 +355,7 @@ export function createSwaggerPlugin(options: {
         }, [operationId, tag]);
         // APIs the Studio can't call yet (e.g. multipart bodies): say so on the row and offer no Try it out.
         useLayoutEffect(() => {
-          const block = [...document.querySelectorAll<HTMLElement>(".api-swagger-renderer .opblock")].find(element => element.id.endsWith(`-${operationId}`));
+          const block = host.current?.querySelector<HTMLElement>(".opblock");
           const catalogOperation = options.catalogRef.current?.operations.find(item => item.path === path && item.method.toLowerCase() === method.toLowerCase());
           const wrapper = block?.querySelector(".opblock-summary-path-description-wrapper");
           if (!block || !wrapper || !catalogOperation?.warnings.length) return;
@@ -370,7 +370,7 @@ export function createSwaggerPlugin(options: {
           if (isShown && path && method) options.publishSelection({ path, method });
           else if (options.selectedRef.current?.path === path && options.selectedRef.current?.method === method) options.publishSelection(null);
         }, [isShown, method, path]);
-        return <Original {...props} />;
+        return <div ref={host}><Original {...props} /></div>;
       },
       parameterRow: (Original: SwaggerComponent) => function AccessibleParameterRow(props: any) {
         const rawParam = props.rawParam as SwaggerMap | undefined;
