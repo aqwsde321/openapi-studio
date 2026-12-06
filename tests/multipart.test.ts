@@ -44,14 +44,3 @@ test("multipart rejects incompatible bodies and oversized generated files", () =
   assert.throws(() => parseScenario("name: upload\nserver: backend\nsteps:\n  - api: 'POST /upload'\n    body: {}\n    multipart: []"));
   assert.throws(() => buildMultipart([{ kind: "file", name: "file", file: { name: "large.txt", type: "text/plain", source: { kind: "generated", format: "txt", size: 5242881 } } }]));
 });
-test("attachment budget includes base64 and every step while generated files stay compact", async () => {
-  const { checkMultipartSize } = await import("../src/ui/features/api-testing/edit-scenario/model/multipart-size");
-  const scenario = parseScenario("name: upload\nserver: backend\nsteps:\n  - api: 'POST /upload'");
-  const step = scenario.steps[0];
-  const attached = (size: number) => [{ kind: "file" as const, name: "file", file: { name: "sample.txt", type: "text/plain", source: { kind: "inline" as const, base64: "a".repeat(size) } } }];
-  assert.doesNotThrow(() => checkMultipartSize(scenario, step.id, attached(1000)));
-  assert.throws(() => checkMultipartSize(scenario, step.id, attached(1_000_000)), /1MB/);
-  const other = { ...step, id: "other", request: { multipart: attached(600_000) } };
-  assert.throws(() => checkMultipartSize({ ...scenario, steps: [step, other] }, step.id, attached(600_000)), /1MB/);
-  assert.doesNotThrow(() => checkMultipartSize(scenario, step.id, [{ kind: "file", name: "file", file: { name: "large.txt", type: "text/plain", source: { kind: "generated", format: "txt", size: 5242880 } } }]));
-});

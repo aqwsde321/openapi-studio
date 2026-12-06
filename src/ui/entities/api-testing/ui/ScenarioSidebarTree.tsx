@@ -7,7 +7,6 @@ export type ScenarioSidebarEntry = {
   groupPath?: string[];
   draft?: boolean;
   sourceUrl?: string;
-  localFile?: string;
 };
 
 type Props<T extends ScenarioSidebarEntry> = {

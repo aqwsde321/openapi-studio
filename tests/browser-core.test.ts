@@ -57,19 +57,6 @@ test("separate backends in YAML cannot be silently routed into the embedded back
   const workspace = new BrowserWorkspace(resolveConfiguration({ element: "#app", specUrl: "/demo/openapi.json" }, catalog, "https://backend.test/ui"), catalog, memoryStorage());
   await assert.rejects(workspace.preview("name: wrong\nsteps:\n  - { server: first, api: POST /auth/login }\n  - { server: second, api: POST /auth/login }\n"), /여러 서버/);
 });
-test("web workspace rejects scenario creation, editing, draft saving, deletion and file import", async () => {
-  const storage = memoryStorage();
-  const workspace = new BrowserWorkspace(resolveConfiguration({ element: "#app", specUrl: "/demo/openapi.json" }, catalog, "https://backend.test/ui"), catalog, storage);
-  const source = "name: login\nserver: backend\nsteps:\n  - api: POST /auth/login\n";
-  const scope = workspace.config.scope;
-  await assert.rejects(workspace.save(source), /원본 YAML/);
-  await assert.rejects(workspace.bridge.saveScenario(scope, source, {}), /조회·실행/);
-  await assert.rejects(workspace.bridge.saveScenarioDraft(scope, source, {}), /조회·실행/);
-  await assert.rejects(workspace.bridge.deleteScenario(scope.projectId, "old", "2026-01-01T00:00:00.000Z"), /조회·실행/);
-  await assert.rejects(workspace.bridge.readScenarioFile(), /scenarios-url/);
-  assert.deepEqual(await workspace.bridge.listScenarios(scope.projectId), []);
-  assert.deepEqual(storage.data.scenarios, []);
-});
 test("browser-managed cookie parameters do not block login followed by a cookie request", async () => {
   const workspace = new BrowserWorkspace(resolveConfiguration({ element: "#app", specUrl: "/demo/openapi.json" }, catalog, "https://backend.test/ui"), catalog, memoryStorage());
   assert.deepEqual((await workspace.preview("name: session\nserver: backend\nsteps:\n  - api: POST /auth/login\n  - api: GET /session\n")).issues, []);

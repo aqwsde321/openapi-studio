@@ -20,7 +20,6 @@ export function createSwaggerPlugin(options: {
   busyRef: MutableRef<boolean>;
   publishSelection: (selection: Selection | null) => void;
   setBusy: (busy: boolean) => void;
-  composingRef: MutableRef<boolean>;
   /** Last "Try it out" values per operation key ("METHOD path"), loaded for the docs' server. */
   docInputsRef: MutableRef<Record<string, ApiDocInput>>;
 }) {
@@ -169,7 +168,7 @@ export function createSwaggerPlugin(options: {
           const input = key ? options.docInputsRef.current[key] : undefined;
           setRemembered(Boolean(input));
           const system = options.systemRef.current;
-          if (!props.tryItOutEnabled || options.composingRef.current || !input || !system) return;
+          if (!props.tryItOutEnabled || !input || !system) return;
           // After Swagger's own mount-time defaults; a timer (not rAF) also runs in hidden windows.
           const timer = window.setTimeout(() => fillRemembered(system, path, method, props.parameters, input), 0);
           return () => window.clearTimeout(timer);
@@ -183,7 +182,7 @@ export function createSwaggerPlugin(options: {
           props.onResetClick?.([path, method]);
         };
         return <>
-          {props.tryItOutEnabled && remembered && !options.composingRef.current && <p className="api-doc-remembered" role="status">마지막으로 실행한 값을 채웠습니다. <span title="이름에 authorization · cookie · password · token · secret · api key · otp · credential · session 이 들어간 값">이름이 password·token 등인 값은 저장하지 않습니다.</span><button type="button" className="api-compose-link" onClick={forget}>기억한 값 지우기</button></p>}
+          {props.tryItOutEnabled && remembered && <p className="api-doc-remembered" role="status">마지막으로 실행한 값을 채웠습니다. <span title="이름에 authorization · cookie · password · token · secret · api key · otp · credential · session 이 들어간 값">이름이 password·token 등인 값은 저장하지 않습니다.</span><button type="button" className="api-compose-link" onClick={forget}>기억한 값 지우기</button></p>}
           <Original {...props} />
         </>;
       },
@@ -271,7 +270,7 @@ export function createSwaggerPlugin(options: {
           </div>
           {/* The servers row (where Swagger puts it) is hidden, the environment picks the base URL.
               The composer can't call APIs, so it has no use for Authorize. */}
-          {!options.composingRef.current && <div className="api-doc-authorize"><Authorize /></div>}
+          <div className="api-doc-authorize"><Authorize /></div>
         </div>;
       },
       // The summary's copy button copies `GET /path` rather than the bare path: pasted into a search
@@ -432,7 +431,6 @@ export function createSwaggerPlugin(options: {
       spec: {
         wrapActions: {
           execute: (original: (args: Record<string, unknown>) => unknown, system: SwaggerSystem) => (args: Record<string, unknown> = {}) => {
-            if (options.composingRef.current) return;
             const path = textValue(args.path);
             const method = textValue(args.method);
             if (!path || !method) return original(args);

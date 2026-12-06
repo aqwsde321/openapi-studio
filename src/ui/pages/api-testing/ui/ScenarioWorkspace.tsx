@@ -44,7 +44,7 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
   const live = useRef(true);
   const [width, setWidth] = useStoredWidth("scenario-list");
   const preview = current && checked?.id === current.id && checked.source === current.source ? checked.preview : null;
-  const selectedSnapshot = snapshot?.preview.scenario.id === current?.id && (!(current?.sourceUrl || current?.localFile) || snapshot?.source === current.source) ? snapshot : null;
+  const selectedSnapshot = snapshot?.preview.scenario.id === current?.id && (!current?.sourceUrl || snapshot?.source === current.source) ? snapshot : null;
   const filtered = useMemo(() => filterScenarios(scenarios, query, baseUrl), [scenarios, query, baseUrl]);
   const catalogs = useMemo(() => ({ [scope.serverId]: workspace.catalog }), [scope.serverId, workspace.catalog]);
   const serverNames = useMemo(() => Object.fromEntries(project.servers.map(server => [server.id, server.name])), [project.servers]);

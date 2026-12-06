@@ -56,7 +56,7 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
       {error && <p className="api-warning" role="alert">{error}</p>}
 
       {projectError && <p className="api-warning" role="alert">{projectError}</p>}
-      {tab === "docs" && <ApiDocumentation catalog={workspace.catalog} project={project} scope={scope} bridge={bridge} baseUrl={baseUrl} busy={busy} onBusy={setBusy} onRunAction={ignoreRunAction} />}
+      {tab === "docs" && <ApiDocumentation catalog={workspace.catalog} scope={scope} bridge={bridge} baseUrl={baseUrl} busy={busy} onBusy={setBusy} onRunAction={ignoreRunAction} />}
       {tab === "scenarios" && <ScenarioWorkspace workspace={workspace} scenarios={scenarios} selectedId={selectedId} busy={runningBusy} refreshing={projectLoading} runSaved={runSaved} onBusy={setBusy} onSelect={setSelectedId} onReloadProject={reloadProject} onRunConsumed={consumeRun} />}
       {pending && <RunInputModal key={pending.requestId} request={pending} scope={scope} bridge={bridge} onSubmitted={() => setPending(null)} onCancel={() => { setPending(null); workspace.cancel(); }} />}
 

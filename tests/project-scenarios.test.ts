@@ -78,8 +78,6 @@ test("refresh replaces project files atomically and ignores legacy browser scena
   await workspace.reloadProjectScenarios();
   const [project] = await workspace.bridge.listScenarios(workspace.config.project.id);
   assert.equal(data.scenarios.length, 0);
-  await assert.rejects(workspace.save(project.source), /원본 YAML/);
-  await assert.rejects(workspace.bridge.deleteScenario(workspace.config.project.id, project.id, project.updatedAt), /원본 YAML/);
   const copy = { ...project, id: "browser-copy", name: "브라우저 사본", sourceUrl: undefined };
   data.scenarios.push(copy);
   files = ["a.yaml", "b.yaml"]; broken = true;

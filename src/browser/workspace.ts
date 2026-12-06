@@ -70,9 +70,6 @@ export class BrowserWorkspace {
     }
     return { scenario, issues: [...new Set(issues)], executionIssues: [...new Set(executionIssues)] };
   }
-  async save(_source: string, _expectedUpdatedAt?: string, _draft = false, _metadata?: ApiSidebarMetadata): Promise<SavedApiScenario> {
-    throw new Error("시나리오는 원본 YAML과 index.json에서 관리하세요. 웹에서는 조회·실행만 가능합니다.");
-  }
   async run(scenario: Scenario, inputs: Record<string, Json>, onProgress?: import("../core/execution").RunOptions["onProgress"]): Promise<ApiScenarioResult> {
     this.idle();
     const controller = new AbortController(); this.active = controller;
@@ -106,7 +103,6 @@ export class BrowserWorkspace {
   }
   cancel() { this.active?.abort(); this.pending?.resolve(undefined); this.pending = null; }
   readonly bridge: ApiTestingBridge = {
-    getCatalog: async () => this.catalog,
     listGlobals: async () => Object.entries((await this.storage.read()).globals).map(([name,value]) => ({ name, type: value === null ? "null" : Array.isArray(value) ? "array" : typeof value, displayValue: typeof value === "string" ? value : JSON.stringify(value) })),
     setGlobals: async (_scope, values) => {
       this.idle();
@@ -128,9 +124,6 @@ export class BrowserWorkspace {
     forgetDocInput: async (_scope, key) => { await this.storage.update(data => { delete data.docInputs[key]; }); },
     listScenarios: async () => [...this.projectScenarios],
     previewScenario: async (_scope, source) => this.preview(source),
-    saveScenario: async (_scope, source, _bindings, expected, metadata) => this.save(source, expected, false, metadata),
-    saveScenarioDraft: async (_scope, source, _bindings, expected, metadata) => this.save(source, expected, true, metadata),
-    deleteScenario: async () => { throw new Error("시나리오는 원본 YAML과 index.json에서 관리하세요. 웹에서는 조회·실행만 가능합니다."); },
     runScenario: async (_scope, source, _bindings, inputs, onProgress) => {
       const preview = await this.preview(source);
       if (preview.issues.length || preview.executionIssues?.length) throw new Error([...preview.issues, ...(preview.executionIssues ?? [])].join("\n"));
@@ -147,7 +140,6 @@ export class BrowserWorkspace {
       const result = await this.run(scenario, {}); return result.steps[0];
     },
     cancel: async () => this.cancel(),
-    getPendingScenarioInput: async () => this.pending?.request ?? null,
     submitScenarioInput: async (_scope, submission: ApiScenarioInputSubmission) => {
       const pending = this.pending;
       if (!pending || ["requestId","runId","stepId","name"].some(key => pending.request[key as keyof ApiScenarioInputRequest] !== submission[key as keyof ApiScenarioInputSubmission])) throw new Error("실행 입력 요청이 만료되었습니다");
@@ -157,7 +149,6 @@ export class BrowserWorkspace {
       if (submission.value !== null && actualType !== definition.type) throw new Error("입력값 형식이 올바르지 않습니다");
       this.pending = null; pending.resolve(submission.value);
     },
-    readScenarioFile: async () => { throw new Error("YAML은 scenarios-url로 연결하세요"); },
   } as ApiTestingBridge;
   destroy() { this.projectLoad?.abort(); this.cancel(); this.storage.close(); }
 }
