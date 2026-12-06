@@ -162,6 +162,33 @@ steps:
 
 단계의 `inputs`는 `name`, 선택적 `label`, `type`, `required`를 지원합니다. `type`은 `string`(기본), `number`, `boolean`, `object`, `array`이고 `required` 기본값은 `true`입니다. 이름은 영문자로 시작하는 영문·숫자·밑줄입니다. 입력은 필요한 단계에서 요청되며, 같은 이름의 기존 값이 있으면 재사용될 수 있습니다.
 
+입력창에서의 동작은 다음과 같습니다.
+
+- 입력은 해당 단계의 API를 호출하기 직전에 한 값씩 묻습니다. 값은 그 실행에만 쓰고 시나리오에 저장하지 않습니다.
+- `string`은 그대로, `number`는 숫자 입력칸으로 받습니다. `boolean`, `object`, `array`는 JSON으로 입력합니다(예: `true`, `{"type":"POINT","points":5000}`, `["a","b"]`).
+- 이름이나 `label`에 `password`, `secret`, `token`, `비밀번호`, `암호`, `토큰`이 들어 있으면 입력이 `•••`로 가려집니다. 다만 요청에 들어간 값은 실행 결과 화면에 보이므로, 실제 운영 비밀번호를 쓰는 입력은 만들지 마세요.
+- `required: false`인 입력은 비워 둘 수 있습니다. 비운 값이 요청에 그대로 들어가므로 해당 API가 빈 값을 받는지 명세로 확인하세요.
+- 입력 `label`에는 사람이 알아볼 안내를 씁니다. 허용 값이 정해져 있으면 `label: "분류 (BOOK, FOOD, ELECTRONICS)"`처럼 적어 두세요.
+
+```yaml
+name: 상품 등록 (자료형별 실행 입력)
+server: backend
+auth: globals.accessToken
+steps:
+  - name: 상품 정보를 입력해 등록
+    api: POST /products
+    inputs:
+      - { name: productName, label: 상품 이름 }
+      - { name: price, label: 가격(원), type: number }
+      - { name: tags, label: 태그 목록, type: array, required: false }
+    body:
+      name: "{{inputs.productName}}"
+      price: "{{inputs.price}}"
+      tags: "{{inputs.tags}}"
+    expect:
+      - { source: status, operator: equals, value: 201 }
+```
+
 `extract`는 성공한 응답에서 전역변수로 값을 저장합니다. 본문은 `pointer`, 헤더는 `source: header`와 `header`를 지정하고 `target: globals.이름`을 씁니다. 전역변수는 브라우저에 유지됩니다. 한 시나리오에서만 값을 전달하려면 앞 단계 참조를 사용하세요.
 
 ## 응답 검증
@@ -187,7 +214,26 @@ HTTP 상태 검증을 생략하면 기본적으로 2xx를 기대합니다. 실�
 5. 선택한 시나리오의 문법·필수값·API 연결 안내를 확인합니다. 목록 표시는 API 실행 성공을 의미하지 않습니다. 실행 요청이 없으면 API를 호출하지 않습니다.
 6. 생성·수정한 경로와 확인 결과, 미확인 항목을 보고합니다.
 
-예제 전체는 npm 패키지의 `templates/api-scenarios/login-and-create.example.yaml`에 있습니다. 예제는 빈 목록에 자동 등록하지 않으며, 실제 프로젝트에 맞게 바꾼 뒤 등록합니다. 현재 `init` / `validate` CLI는 제공하지 않습니다. npm은 Studio·가이드·템플릿의 배포 수단이고 이 문서는 에이전트 종류에 관계없이 사용할 규칙입니다.
+### 작성 후 점검 목록
+
+YAML을 저장한 뒤 먼저 검사 명령을 실행합니다. 문제가 없다고 나올 때까지 고치고 다시 실행합니다.
+
+```bash
+npx openapi-studio validate api-scenarios/
+```
+
+명령은 YAML 문법, 지원하지 않는 키, 단계 참조(`{{steps.N...}}`), 선언되지 않은 `{{inputs.x}}`, `index.json` 형식과 등록 누락·없는 파일을 검사합니다. 명세와 대조하는 항목(경로가 실제로 있는지, 자료형)은 검사하지 못하므로 아래를 직접 확인하고 보고에 결과를 적습니다.
+
+- `api`가 `메서드 경로` 형식이고 명세에 실제로 있는 경로입니다(실제 ID가 들어간 경로가 아닙니다).
+- `{{steps.N...}}`의 N은 1부터 세며 현재 단계보다 앞선 단계만 가리킵니다. 단계 순서를 바꿨다면 모든 참조를 다시 셉니다.
+- `{{ }}` 표현식은 값 전체를 따옴표로 감쌌습니다.
+- `{{inputs.x}}`는 같은 단계나 앞 단계의 `inputs`에 선언되어 있고, `type`이 명세의 자료형과 맞습니다.
+- 토큰·비밀번호 같은 실제 값이 파일에 없습니다(로그인 값은 실행 입력으로 받습니다).
+- `expect`에서 실패를 기대하는 단계는 상태 코드를 직접 적었습니다(생략하면 2xx를 기대합니다).
+- 새 파일은 `index.json`에 등록했고 `file` 경로가 목록 파일 기준 상대 경로입니다.
+- Studio에서 **프로젝트 다시 불러오기**를 누른 뒤, 목록에 나타나고 단계 수와 "실행 가능" 표시가 정상인지 확인합니다.
+
+예제 전체는 npm 패키지의 `templates/api-scenarios/login-and-create.example.yaml`에 있습니다. 예제는 빈 목록에 자동 등록하지 않으며, 실제 프로젝트에 맞게 바꾼 뒤 등록합니다. `init` CLI는 제공하지 않습니다. npm은 Studio·가이드·템플릿의 배포 수단이고 이 문서는 에이전트 종류에 관계없이 사용할 규칙입니다.
 
 ## 저장·갱신과 파일 반영
 

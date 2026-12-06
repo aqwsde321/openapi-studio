@@ -32,10 +32,13 @@
   "main": "dist/openapi-studio.standalone.js",
   "jsdelivr": "dist/openapi-studio.standalone.js",
   "unpkg": "dist/openapi-studio.standalone.js",
+  "bin": {
+    "openapi-studio": "dist/openapi-studio-cli.mjs"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5175 --strictPort",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && vite build && vite build --mode mermaid",
+    "build": "npm run typecheck && vite build && vite build --mode mermaid && vite build -c vite.cli.config.ts",
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "node tests/run-e2e.mjs",
     "hooks:install": "node scripts/install-hooks.mjs",

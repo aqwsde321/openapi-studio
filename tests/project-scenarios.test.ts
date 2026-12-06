@@ -149,7 +149,7 @@ test("bundled authoring examples and guide YAML match the supported format", asy
   assert.deepEqual((await workspace.preview(source)).issues, []);
   const guide = readFileSync(new URL("../docs/scenarios.md", import.meta.url), "utf8");
   const snippets = [...guide.matchAll(/```yaml\n([\s\S]*?)```/g)];
-  assert.equal(snippets.length, 3);
+  assert.equal(snippets.length, 4);
   for (const [, snippet] of snippets) assert.ok(parseScenario(snippet).steps.length);
   const empty = JSON.parse(readFileSync(new URL("../templates/api-scenarios/index.json", import.meta.url), "utf8"));
   assert.deepEqual(empty, { version: 1, scenarios: [] });
