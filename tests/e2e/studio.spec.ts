@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { parseScenario } from "../../src/core/shared/scenario";
 
 const yaml = readFileSync(new URL("../../demo/scenario.yaml", import.meta.url), "utf8");
 const iconAssets = "https://studio-assets.example.test/npm/openapi-studio@9.8.7/dist/";
@@ -18,18 +19,26 @@ async function openFaviconPage(page: Page, icons = "") {
   }));
   await page.goto("/favicon-test.html");
 }
-async function importScenario(page: Page, source: string) {
+const projectSources = new WeakMap<Page, string[]>();
+async function loadScenarioFromFiles(page: Page, source: string) {
+  let sources = projectSources.get(page);
+  if (!sources) {
+    sources = []; projectSources.set(page, sources);
+    const registered = sources;
+    await page.route("**/demo/api-scenarios/index.json", route => route.fulfill({ json: { version: 1, scenarios: registered.map((_, i) => ({ file: `test-${i}.yaml` })) } }));
+    await page.route("**/demo/api-scenarios/test-*.yaml", route => {
+      const index = Number(new URL(route.request().url()).pathname.match(/test-(\d+)\.yaml$/)![1]);
+      return route.fulfill({ contentType: "application/yaml", body: registered[index] });
+    });
+  }
+  sources.push(source);
   await page.getByRole("tab", { name: /시나리오/ }).click();
-  await page.getByRole("button", { name: "YAML 가져오기", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "YAML 가져오기" });
-  await dialog.getByLabel("YAML 내용", { exact: true }).fill(source);
-  await dialog.getByRole("button", { name: "내용 확인" }).click();
-  await dialog.getByRole("button", { name: "시나리오 저장", exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "시나리오 새로고침" }).click();
+  await selectScenario(page, parseScenario(source).name);
 }
 const sidebar = (page: Page) => page.getByRole("complementary", { name: "저장된 시나리오" });
 async function selectScenario(page: Page, name: string) {
-  await sidebar(page).getByRole("button", { name, exact: true }).click();
+  await sidebar(page).getByRole("button", { name: name, exact: true }).click();
   await expect(page.getByRole("article", { name, exact: true })).toBeVisible();
 }
 async function downloadedYaml(page: Page) {
@@ -55,7 +64,7 @@ test("<openapi-studio> tag mounts from attributes alone and unmounts on removal"
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
   await page.goto("/element.html");
   await expect(page.getByRole("heading", { name: "Demo Backend API 1.0.0", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "설명 보기" }).click();
+  await page.getByRole("button", { name: "API 소개" }).click();
   await page.getByRole("button", { name: "Mermaid 다이어그램 보기" }).click();
   await expect(page.locator("dialog.api-diagram-dialog svg")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -142,7 +151,7 @@ test("a failed Studio initialization does not add icons to the host page", async
 test("Mermaid is off by default and descriptions keep the diagram source as code", async ({ page }) => {
   const calls: string[] = []; page.on("request", request => calls.push(request.url()));
   await page.goto("/standalone.html");
-  await page.getByRole("button", { name: "설명 보기" }).click();
+  await page.getByRole("button", { name: "API 소개" }).click();
   await expect(page.locator(".info code").filter({ hasText: "flowchart LR" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Mermaid 다이어그램 보기" })).toHaveCount(0);
   expect(calls.some(url => url.includes("openapi-studio.mermaid.js"))).toBe(false);
@@ -151,7 +160,7 @@ test("mermaid option loads the separate bundle on demand and renders the diagram
   const calls: string[] = []; page.on("request", request => calls.push(request.url()));
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
   await page.goto("/standalone.html?mermaid");
-  await page.getByRole("button", { name: "설명 보기" }).click();
+  await page.getByRole("button", { name: "API 소개" }).click();
   const trigger = page.getByRole("button", { name: "Mermaid 다이어그램 보기" });
   await expect(trigger).toBeVisible();
   expect(calls.some(url => url.includes("openapi-studio.mermaid.js"))).toBe(false);
@@ -170,12 +179,12 @@ test("search matches paths and descriptions and tags expand/collapse", async ({ 
   await expect(page.locator(".opblock")).toContainText("항목 생성");
   await search.fill("");
   await page.getByRole("button", { name: "태그 모두 펼치기" }).click();
-  await expect(page.locator(".opblock")).toHaveCount(5);
+  await expect(page.locator(".opblock")).toHaveCount(6);
   await page.getByRole("button", { name: "태그 모두 접기" }).click();
   await expect(page.locator(".opblock")).toHaveCount(0);
 });
 test("YAML login → token → create → linked id → get runs and survives reload", async ({ page }) => {
-  await page.goto("/"); await importScenario(page, yaml);
+  await page.goto("/"); await loadScenarioFromFiles(page, yaml);
   const row = page.getByRole("article", { name: "로그인 후 항목 생성·조회" });
   await row.getByRole("button", { name: "실행", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "로그인 후 항목 생성·조회 · 통과" })).toBeVisible();
@@ -186,27 +195,14 @@ test("YAML login → token → create → linked id → get runs and survives re
   await page.getByRole("button", { name: /전역변수/ }).click();
   await expect(page.getByRole("dialog", { name: /전역변수/ })).toContainText("accessToken");
 });
-test("request values edit in the reused builder and download as compatible YAML", async ({ page }) => {
-  await page.goto("/"); await importScenario(page, yaml);
-  const row = page.getByRole("article", { name: "로그인 후 항목 생성·조회" });
-  await row.getByRole("button", { name: "수정", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "시나리오 이름" })).toBeVisible();
-  await page.getByRole("textbox", { name: "시나리오 이름" }).fill("편집한 시나리오");
-  await page.getByRole("button", { name: "시나리오 검사·저장", exact: true }).click();
-  await expect(page.getByText(/시나리오를 저장했습니다\.|저장됨 · 실행 전 설정 필요/)).toBeVisible();
-  await page.getByRole("button", { name: "시나리오 목록으로" }).click();
-  const { filename, text } = await downloadedYaml(page);
-  expect(filename).toBe("편집한 시나리오.yaml");
-  expect(text).toContain("{{steps.2.response.body./id}}"); expect(text).not.toContain("demo-access-token");
-});
 test("browser cookies support login and required cookie calls", async ({ page }) => {
-  await page.goto("/"); await importScenario(page, "name: 쿠키 로그인\nserver: backend\nsteps:\n  - api: POST /auth/login\n  - api: GET /session\n    expect:\n      - { source: body, pointer: /authenticated, operator: equals, value: true }\n");
+  await page.goto("/"); await loadScenarioFromFiles(page, "name: 쿠키 로그인\nserver: backend\nsteps:\n  - api: POST /auth/login\n  - api: GET /session\n    expect:\n      - { source: body, pointer: /authenticated, operator: equals, value: true }\n");
   await page.getByRole("article", { name: "쿠키 로그인" }).getByRole("button", { name: "실행", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "쿠키 로그인 · 통과" })).toBeVisible();
 });
 test("run input pauses the next request and cancel stops subsequent calls", async ({ page }) => {
   await page.goto("/");
-  await importScenario(page, "name: 입력 테스트\nserver: backend\nsteps:\n  - api: POST /auth/login\n    inputs: [{ name: verification, label: 확인값 }]\n    body: { code: '{{inputs.verification}}' }\n");
+  await loadScenarioFromFiles(page, "name: 입력 테스트\nserver: backend\nsteps:\n  - api: POST /auth/login\n    inputs: [{ name: verification, label: 확인값 }]\n    body: { code: '{{inputs.verification}}' }\n");
   await page.getByRole("article", { name: "입력 테스트" }).getByRole("button", { name: "실행", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "확인값" });
   await expect(dialog).toBeVisible(); await dialog.getByLabel("확인값", { exact: true }).fill("1234");
@@ -219,7 +215,7 @@ test("run input pauses the next request and cancel stops subsequent calls", asyn
   await dialog.getByRole("button", { name: "실행 중단", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("status").filter({ hasText: "입력 테스트 · 취소" })).toBeVisible();
-  await importScenario(page, "name: 중단 테스트\nserver: backend\nsteps:\n  - api: GET /slow\n  - api: POST /auth/login\n");
+  await loadScenarioFromFiles(page, "name: 중단 테스트\nserver: backend\nsteps:\n  - api: GET /slow\n  - api: POST /auth/login\n");
   let loginCalls = 0; page.on("request", req => { if (req.url().endsWith("/auth/login")) loginCalls++; });
   await page.getByRole("article", { name: "중단 테스트" }).getByRole("button", { name: "실행", exact: true }).click();
   await page.getByRole("button", { name: "실행 중단", exact: true }).click();
@@ -227,24 +223,13 @@ test("run input pauses the next request and cancel stops subsequent calls", asyn
   expect(loginCalls).toBe(0);
 });
 test("storage keys isolate independent embeds on the same backend", async ({ page }) => {
-  await page.goto("/"); await importScenario(page, yaml);
+  await page.goto("/"); await loadScenarioFromFiles(page, yaml);
   await page.goto("/standalone.html"); await page.getByRole("tab", { name: /시나리오/ }).click();
-  await expect(page.getByText("저장된 시나리오가 없습니다.", { exact: true })).toBeVisible();
+  await expect(page.getByText("연결된 시나리오가 없습니다.", { exact: true })).toBeVisible();
 });
 test("unavailable spec renders a clear error without initializing a workspace", async ({ page }) => {
   await page.route("**/demo/openapi.json", route => route.fulfill({ status: 503, body: "Unavailable" }));
   await page.goto("/"); await expect(page.getByRole("alert")).toHaveText("명세를 불러오지 못했습니다 (HTTP 503)");
-});
-test("new scenario is composed by picking an API and runs after saving", async ({ page }) => {
-  await page.goto("/"); await page.getByRole("tab", { name: /시나리오/ }).click();
-  await page.getByRole("button", { name: "+ 새 시나리오" }).click();
-  const login = page.locator('.opblock[data-studio-path="/auth/login"]');
-  await login.getByRole("button", { name: "시나리오에 API 추가" }).click();
-  await page.getByRole("button", { name: /값 설정/ }).click();
-  await page.getByRole("textbox", { name: "시나리오 이름" }).fill("직접 작성한 로그인");
-  await page.getByRole("button", { name: "저장 후 실행", exact: true }).click();
-  await expect(page.getByRole("article", { name: "직접 작성한 로그인", exact: true })).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "직접 작성한 로그인 · 통과" })).toBeVisible();
 });
 test("Authorize token drives individual Swagger calls and persists in the browser", async ({ page }) => {
   await page.goto("/");
@@ -262,35 +247,10 @@ test("Authorize token drives individual Swagger calls and persists in the browse
   await page.reload(); await page.getByRole("button", { name: /Authorize/ }).first().click();
   await expect(page.getByRole("dialog", { name: "API 요청 인증" })).toContainText("연결됨 · docsToken");
 });
-test("two editors use an IndexedDB transaction to reject a stale save", async ({ page, context }) => {
-  await page.goto("/"); await importScenario(page, yaml);
-  const second = await context.newPage(); await second.goto("/"); await second.getByRole("tab", { name: /시나리오/ }).click();
-  await selectScenario(second, "로그인 후 항목 생성·조회");
-  for (const editorPage of [page, second]) await editorPage.getByRole("article", { name: "로그인 후 항목 생성·조회" }).getByRole("button", { name: "수정", exact: true }).click();
-  await page.getByRole("textbox", { name: "시나리오 이름" }).fill("먼저 저장함");
-  await page.getByRole("button", { name: "시나리오 검사·저장" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "시나리오를 저장했습니다." })).toBeVisible();
-  await second.getByRole("textbox", { name: "시나리오 이름" }).fill("오래된 편집");
-  await second.getByRole("button", { name: "시나리오 검사·저장" }).click();
-  await expect(second.getByRole("alert")).toContainText("같은 시나리오가 변경되었습니다");
-  await second.close();
-});
-test("standalone editor saves at a narrow viewport without a covered footer", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/standalone.html"); await importScenario(page, yaml);
-  await page.getByRole("article", { name: "로그인 후 항목 생성·조회" }).getByRole("button", { name: "수정", exact: true }).click();
-  await page.getByRole("textbox", { name: "시나리오 이름" }).fill("좁은 화면 편집");
-  await page.getByRole("button", { name: "시나리오 검사·저장", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "시나리오를 저장했습니다." })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("narrow-editor.png"), fullPage: true });
-  await page.getByRole("button", { name: "시나리오 목록으로" }).click();
-  await expect(page.getByRole("article", { name: "좁은 화면 편집" })).toBeVisible();
-});
-
 test("scenario sidebar searches names, descriptions, and APIs and opens the selected flow", async ({ page }) => {
   await page.goto("/");
-  await importScenario(page, yaml.replace("server: backend", "description: 항목 등록 회귀 검증\nserver: backend"));
-  await importScenario(page, "name: 세션 확인\nserver: backend\nsteps:\n  - api: POST /auth/login\n  - api: GET /session\n");
+  await loadScenarioFromFiles(page, yaml.replace("server: backend", "description: 항목 등록 회귀 검증\nserver: backend"));
+  await loadScenarioFromFiles(page, "name: 세션 확인\nserver: backend\nsteps:\n  - api: POST /auth/login\n  - api: GET /session\n");
   const tree = sidebar(page);
   const search = tree.getByLabel("시나리오 검색", { exact: true });
   await expect(tree.locator(".api-sidebar-entry")).toHaveCount(2);
@@ -317,10 +277,10 @@ test("scenario sidebar searches names, descriptions, and APIs and opens the sele
 });
 
 test("recent run results stay attached to their scenario when switching the sidebar", async ({ page }) => {
-  await page.goto("/"); await importScenario(page, yaml);
+  await page.goto("/"); await loadScenarioFromFiles(page, yaml);
   await page.getByRole("article", { name: "로그인 후 항목 생성·조회" }).getByRole("button", { name: "실행", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "로그인 후 항목 생성·조회 · 통과" })).toBeVisible();
-  await importScenario(page, "name: 별도 로그인\nserver: backend\nsteps:\n  - api: POST /auth/login\n");
+  await loadScenarioFromFiles(page, "name: 별도 로그인\nserver: backend\nsteps:\n  - api: POST /auth/login\n");
   const login = page.getByRole("article", { name: "별도 로그인", exact: true });
   await expect(login.getByRole("group", { name: "시나리오 보기" }).getByRole("button", { name: "최근 실행", exact: true })).toBeDisabled();
   await expect(login.locator(".api-run-result-steps")).toHaveCount(0);
@@ -338,63 +298,9 @@ test("recent run results stay attached to their scenario when switching the side
   await expect(login.locator(".api-run-result-steps")).not.toContainText("HTTP 201");
 });
 
-test("duplicate is independently saved and deleting it leaves the original scenario", async ({ page }) => {
-  await page.goto("/"); await importScenario(page, yaml);
-  await page.getByRole("article", { name: "로그인 후 항목 생성·조회", exact: true }).getByRole("button", { name: "복제", exact: true }).click();
-  const copyName = "로그인 후 항목 생성·조회 사본";
-  const copy = page.getByRole("article", { name: copyName, exact: true });
-  await expect(copy).toBeVisible();
-  await expect(sidebar(page).locator(".api-sidebar-entry")).toHaveCount(2);
-  await copy.getByRole("button", { name: "수정", exact: true }).click();
-  await page.getByRole("textbox", { name: "시나리오 이름" }).fill("별도 보관 시나리오");
-  await page.getByRole("button", { name: "시나리오 검사·저장", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "시나리오를 저장했습니다." })).toBeVisible();
-  await page.getByRole("button", { name: "시나리오 목록으로", exact: true }).click();
-  await selectScenario(page, "로그인 후 항목 생성·조회");
-  const original = await downloadedYaml(page);
-  expect(original.text).toContain("name: 로그인 후 항목 생성·조회");
-  expect(original.text).not.toContain("별도 보관 시나리오");
-  await selectScenario(page, "별도 보관 시나리오");
-  await page.getByRole("button", { name: "시나리오 삭제", exact: true }).click();
-  await expect(sidebar(page).locator(".api-sidebar-entry")).toHaveCount(2);
-  await page.getByRole("button", { name: "시나리오 삭제 확인", exact: true }).click();
-  await expect(sidebar(page).locator(".api-sidebar-entry")).toHaveCount(1);
-  await page.reload(); await page.getByRole("tab", { name: /시나리오/ }).click();
-  await expect(sidebar(page).getByRole("button", { name: "별도 보관 시나리오", exact: true })).toHaveCount(0);
-  await selectScenario(page, "로그인 후 항목 생성·조회");
-  await expect(page.getByRole("article", { name: "로그인 후 항목 생성·조회", exact: true }).locator(".api-run-step-reference code").filter({ hasText: /^\/items$/ })).toBeVisible();
-});
-
-test("group edits persist in the sidebar and later scenario edits preserve the group", async ({ page }) => {
-  await page.goto("/"); await importScenario(page, yaml);
-  await page.getByRole("article", { name: "로그인 후 항목 생성·조회", exact: true }).getByRole("button", { name: "수정", exact: true }).click();
-  const metadata = page.getByRole("region", { name: "시나리오 분류" });
-  await metadata.getByRole("button", { name: "새 그룹 폴더 만들기", exact: true }).click();
-  const folder = metadata.getByRole("group", { name: "새 그룹 폴더 만들기", exact: true });
-  await folder.getByLabel("폴더 이름", { exact: true }).fill("등록 회귀");
-  await folder.getByRole("button", { name: "만들기", exact: true }).click();
-  await expect(metadata.getByRole("combobox", { name: "그룹", exact: true })).toHaveValue('["등록 회귀"]');
-  await page.getByRole("button", { name: "시나리오 검사·저장", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "시나리오를 저장했습니다." })).toBeVisible();
-  await page.getByRole("button", { name: "시나리오 목록으로", exact: true }).click();
-  await page.reload(); await page.getByRole("tab", { name: /시나리오/ }).click();
-  await expect(sidebar(page).locator("summary").filter({ hasText: "등록 회귀" })).toBeVisible();
-  await selectScenario(page, "로그인 후 항목 생성·조회");
-  await page.getByRole("article", { name: "로그인 후 항목 생성·조회", exact: true }).getByRole("button", { name: "수정", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "그룹", exact: true })).toHaveValue('["등록 회귀"]');
-  await page.getByRole("textbox", { name: "시나리오 이름" }).fill("그룹 유지 확인");
-  await page.getByRole("button", { name: "시나리오 검사·저장", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "시나리오를 저장했습니다." })).toBeVisible();
-  await page.getByRole("button", { name: "시나리오 목록으로", exact: true }).click();
-  await page.reload(); await page.getByRole("tab", { name: /시나리오/ }).click();
-  const group = sidebar(page).locator("details").filter({ has: page.locator("summary").filter({ hasText: "등록 회귀" }) });
-  await expect(group.getByRole("button", { name: "그룹 유지 확인", exact: true })).toBeVisible();
-  await selectScenario(page, "그룹 유지 확인");
-});
-
 test("saving a missing global refreshes selected scenario validation and enables execution", async ({ page }) => {
   await page.goto("/");
-  await importScenario(page, "name: 전역변수 인증\nserver: backend\nsteps:\n  - api: POST /items\n    auth: globals.savedToken\n    body: { name: 변수로 생성 }\n");
+  await loadScenarioFromFiles(page, "name: 전역변수 인증\nserver: backend\nsteps:\n  - api: POST /items\n    auth: globals.savedToken\n    body: { name: 변수로 생성 }\n");
   const detail = page.getByRole("article", { name: "전역변수 인증", exact: true });
   await expect(detail.getByRole("button", { name: "실행", exact: true })).toBeDisabled();
   await expect(detail).toContainText("savedToken");
@@ -411,4 +317,33 @@ test("saving a missing global refreshes selected scenario validation and enables
   await detail.getByRole("button", { name: "실행", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "전역변수 인증 · 통과" })).toBeVisible();
   await expect(detail.locator(".api-run-result-steps")).toContainText("HTTP 201");
+});
+
+for (const openapi of ["3.0.0", "3.1.0"]) {
+  test(`API introduction folds without repeating title and version for ${openapi}`, async ({ page }) => {
+    const spec = JSON.parse(readFileSync(new URL("../../demo/openapi.json", import.meta.url), "utf8"));
+    spec.openapi = openapi;
+    spec.info.description = "인증과 항목 관리를 제공하는 API입니다.";
+    await page.route("**/demo/openapi.json", route => route.fulfill({ json: spec }));
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Demo Backend API 1.0.0", exact: true })).toHaveCount(1);
+    await expect(page.locator(".swagger-ui .info .title")).not.toBeVisible();
+    const introduction = page.getByRole("button", { name: "API 소개", exact: true });
+    await expect(introduction).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText(spec.info.description, { exact: true })).not.toBeVisible();
+    await introduction.click();
+    await expect(page.getByText(spec.info.description, { exact: true })).toBeVisible();
+    await introduction.click();
+    await expect(page.getByText(spec.info.description, { exact: true })).not.toBeVisible();
+  });
+}
+
+test("API introduction is omitted when the spec has no additional info", async ({ page }) => {
+  const spec = JSON.parse(readFileSync(new URL("../../demo/openapi.json", import.meta.url), "utf8"));
+  spec.info = { title: "Demo Backend API", version: "1.0.0" };
+  await page.route("**/demo/openapi.json", route => route.fulfill({ json: spec }));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Demo Backend API 1.0.0", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "API 소개", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "API 문서 검색" })).toBeVisible();
 });

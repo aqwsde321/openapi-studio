@@ -57,18 +57,18 @@ test("separate backends in YAML cannot be silently routed into the embedded back
   const workspace = new BrowserWorkspace(resolveConfiguration({ element: "#app", specUrl: "/demo/openapi.json" }, catalog, "https://backend.test/ui"), catalog, memoryStorage());
   await assert.rejects(workspace.preview("name: wrong\nsteps:\n  - { server: first, api: POST /auth/login }\n  - { server: second, api: POST /auth/login }\n"), /여러 서버/);
 });
-test("YAML save preserves portable server names and rejects stale editor overwrites", async () => {
-  const workspace = new BrowserWorkspace(resolveConfiguration({ element: "#app", specUrl: "/demo/openapi.json" }, catalog, "https://backend.test/ui"), catalog, memoryStorage());
-  const source = "id: same\nname: login\nserver: backend\nsteps:\n  - api: POST /auth/login\n";
-  const first = await workspace.save(source);
-  assert.match(first.source, /server: backend/);
-  await assert.rejects(workspace.save(source), /변경되었습니다/);
-  const second = await workspace.save(source, first.updatedAt);
-  assert.notEqual(second.updatedAt, first.updatedAt);
-  await assert.rejects(workspace.bridge.deleteScenario(workspace.config.scope.projectId, second.id, first.updatedAt));
-  await workspace.bridge.deleteScenario(workspace.config.scope.projectId, second.id, second.updatedAt);
-  await assert.rejects(workspace.save(source, second.updatedAt), /변경되었습니다/);
-  assert.deepEqual(await workspace.bridge.listScenarios(workspace.config.scope.projectId), []);
+test("web workspace rejects scenario creation, editing, draft saving, deletion and file import", async () => {
+  const storage = memoryStorage();
+  const workspace = new BrowserWorkspace(resolveConfiguration({ element: "#app", specUrl: "/demo/openapi.json" }, catalog, "https://backend.test/ui"), catalog, storage);
+  const source = "name: login\nserver: backend\nsteps:\n  - api: POST /auth/login\n";
+  const scope = workspace.config.scope;
+  await assert.rejects(workspace.save(source), /원본 YAML/);
+  await assert.rejects(workspace.bridge.saveScenario(scope, source, {}), /조회·실행/);
+  await assert.rejects(workspace.bridge.saveScenarioDraft(scope, source, {}), /조회·실행/);
+  await assert.rejects(workspace.bridge.deleteScenario(scope.projectId, "old"), /조회·실행/);
+  await assert.rejects(workspace.bridge.readScenarioFile(), /scenarios-url/);
+  assert.deepEqual(await workspace.bridge.listScenarios(scope.projectId), []);
+  assert.deepEqual(storage.data.scenarios, []);
 });
 test("browser-managed cookie parameters do not block login followed by a cookie request", async () => {
   const workspace = new BrowserWorkspace(resolveConfiguration({ element: "#app", specUrl: "/demo/openapi.json" }, catalog, "https://backend.test/ui"), catalog, memoryStorage());

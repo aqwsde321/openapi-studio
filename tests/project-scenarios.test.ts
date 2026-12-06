@@ -69,7 +69,7 @@ test("HTTP, malformed YAML, oversized files and aborted loads report failures", 
   await assert.rejects(loadProjectScenarios(manifestUrl, "same-origin", parseScenario, {}, controller.signal));
 });
 
-test("refresh replaces project files atomically while browser copies remain editable", async t => {
+test("refresh replaces project files atomically and ignores legacy browser scenarios", async t => {
   const { data, workspace } = setup();
   let files = ["a.yaml"]; let source = yaml; let broken = false;
   t.mock.method(globalThis, "fetch", async (url: string) => url === manifestUrl
@@ -80,19 +80,19 @@ test("refresh replaces project files atomically while browser copies remain edit
   assert.equal(data.scenarios.length, 0);
   await assert.rejects(workspace.save(project.source), /원본 YAML/);
   await assert.rejects(workspace.bridge.deleteScenario(workspace.config.project.id, project.id, project.updatedAt), /원본 YAML/);
-  const copy = await workspace.save(stringifyScenario({ ...workspace.normalize(project.source), id: "browser-copy", name: "브라우저 사본" }, true));
+  const copy = { ...project, id: "browser-copy", name: "브라우저 사본", sourceUrl: undefined };
+  data.scenarios.push(copy);
   files = ["a.yaml", "b.yaml"]; broken = true;
   await assert.rejects(workspace.reloadProjectScenarios(), /b.yaml/);
-  assert.deepEqual((await workspace.bridge.listScenarios(workspace.config.project.id)).map(item => item.name), [project.name, "브라우저 사본"]);
+  assert.deepEqual((await workspace.bridge.listScenarios(workspace.config.project.id)).map(item => item.name), [project.name]);
   files = ["a.yaml"]; broken = false; source = yaml.replace("로그인 후 항목 생성·조회", "수정된 프로젝트");
   await workspace.reloadProjectScenarios();
   const updated = await workspace.bridge.listScenarios(workspace.config.project.id);
   assert.equal(updated[0].id, project.id); assert.equal(updated[0].name, "수정된 프로젝트");
-  assert.deepEqual(updated[1], copy);
+  assert.equal(updated.length, 1);
   files = []; await workspace.reloadProjectScenarios();
-  assert.deepEqual(await workspace.bridge.listScenarios(workspace.config.project.id), [copy]);
-  await workspace.bridge.deleteScenario(workspace.config.project.id, copy.id, copy.updatedAt);
-  assert.equal(data.scenarios.length, 0);
+  assert.deepEqual(await workspace.bridge.listScenarios(workspace.config.project.id), []);
+  assert.deepEqual(data.scenarios, [copy]);
 });
 
 test("bundled authoring examples and guide YAML match the supported format", async () => {

@@ -6,36 +6,18 @@ import type { ApiCatalog, ApiTestingBridge, ApiScenarioPreview, ApiScenarioResul
 import { docInputFromRequest } from "../core/shared/doc-inputs";
 import { StudioStorage } from "./storage";
 import type { resolveConfiguration } from "./config";
-import { pickYaml } from "./files";
 import { loadProjectScenarios } from "./project-scenarios";
-import { LocalScenarioFolder, type LocalDirectory } from "./local-scenarios";
 
 type Configuration = ReturnType<typeof resolveConfiguration>;
 export class BrowserWorkspace {
-  localFolder: LocalScenarioFolder | null = null;
   private projectScenarios: SavedApiScenario[] = [];
   private projectLoad: AbortController | null = null;
   active: AbortController | null = null;
   pending: { request: ApiScenarioInputRequest; resolve: (value: Json | undefined) => void } | null = null;
   constructor(readonly config: Configuration, readonly catalog: ApiCatalog, readonly storage: Pick<StudioStorage, "read" | "update" | "close">) {}
   private idle() { if (this.active) throw new Error("실행 중에는 설정을 변경할 수 없습니다"); }
-  async connectLocalFolder(directory: LocalDirectory): Promise<void> {
-    this.idle();
-    const folder = new LocalScenarioFolder(directory, source => this.normalize(source),
-      { [this.config.scope.serverId]: this.config.project.servers[0].name });
-    await folder.reload(); this.idle(); this.localFolder = folder;
-  }
-  disconnectLocalFolder() { this.idle(); this.localFolder = null; }
-  async saveToLocalFolder(saved: SavedApiScenario, filename: string): Promise<SavedApiScenario> {
-    this.idle();
-    if (!this.localFolder) throw new Error("먼저 로컬 폴더를 연결하세요");
-    const preview = await this.preview(saved.source);
-    if (saved.draft || preview.issues.length) throw new Error("초안과 보완이 필요한 시나리오는 수정·검사 후 저장하세요");
-    return this.localFolder.save(filename, saved.source, { groupPath: saved.groupPath ?? [], tags: saved.tags ?? [] });
-  }
   async reloadProjectScenarios(): Promise<void> {
     this.idle();
-    if (this.localFolder) { await this.localFolder.reload(); return; }
     if (!this.config.scenariosUrl) return;
     if (this.projectLoad) throw new Error("프로젝트 시나리오를 불러오는 중입니다");
     const controller = new AbortController(); this.projectLoad = controller;
@@ -45,10 +27,6 @@ export class BrowserWorkspace {
       controller.signal.throwIfAborted(); this.idle();
       this.projectScenarios = items;
     } finally { this.projectLoad = null; }
-  }
-  private writable(id: string) {
-    if (id.startsWith("project:")) throw new Error("프로젝트 시나리오는 원본 YAML에서 수정하세요. 화면에서는 복제하여 브라우저에 저장할 수 있습니다.");
-    if (id.startsWith("local:")) throw new Error("로컬 파일은 연결한 폴더에서 관리하세요");
   }
   normalize(source: string): Scenario {
     if (new TextEncoder().encode(source).byteLength > 1_000_000) throw new Error("YAML은 1MB 이하만 지원합니다");
@@ -92,33 +70,10 @@ export class BrowserWorkspace {
     }
     return { scenario, issues: [...new Set(issues)], executionIssues: [...new Set(executionIssues)] };
   }
-  async save(source: string, expectedUpdatedAt?: string, draft = false, metadata?: ApiSidebarMetadata): Promise<SavedApiScenario> {
-    this.idle();
-    const preview = await this.preview(source);
-    if (!draft && preview.issues.length) throw new Error(preview.issues.join("\n"));
-    const scenario = preview.scenario;
-    if (scenario.id.startsWith("local:")) {
-      if (!this.localFolder) throw new Error("로컬 폴더 연결이 해제되었습니다. 다시 연결하세요");
-      if (draft || preview.issues.length) throw new Error("보완이 필요한 항목을 수정한 뒤 프로젝트에 저장하세요");
-      const previous = this.localFolder.items.find(item => item.id === scenario.id);
-      if (!previous || expectedUpdatedAt === undefined) throw new Error("로컬 시나리오를 다시 선택해서 수정하세요");
-      return this.localFolder.save(previous.localFile!, source, metadata ?? { groupPath: previous.groupPath, tags: previous.tags }, expectedUpdatedAt);
-    }
-    this.writable(scenario.id);
-    return this.storage.update(data => {
-      const index = data.scenarios.findIndex(saved => saved.id === scenario.id);
-      const previous = data.scenarios[index];
-      if (previous?.updatedAt !== expectedUpdatedAt) throw new Error("같은 시나리오가 변경되었습니다. 목록에서 최신 내용을 다시 여세요.");
-      const item: SavedApiScenario = {
-        id: scenario.id, name: scenario.name, source: stringifyScenario(scenario, true, undefined, { [this.config.scope.serverId]: this.config.project.servers[0].name }),
-        bindings: {}, updatedAt: new Date(Math.max(Date.now(), previous ? Date.parse(previous.updatedAt)+1 : 0)).toISOString(), draft,
-        ...(metadata ?? {}),
-      };
-      if (index < 0) data.scenarios.push(item); else data.scenarios[index] = item;
-      return item;
-    });
+  async save(_source: string, _expectedUpdatedAt?: string, _draft = false, _metadata?: ApiSidebarMetadata): Promise<SavedApiScenario> {
+    throw new Error("시나리오는 원본 YAML과 index.json에서 관리하세요. 웹에서는 조회·실행만 가능합니다.");
   }
-  async run(scenario: Scenario, inputs: Record<string, Json>): Promise<ApiScenarioResult> {
+  async run(scenario: Scenario, inputs: Record<string, Json>, onProgress?: import("../core/execution").RunOptions["onProgress"]): Promise<ApiScenarioResult> {
     this.idle();
     const controller = new AbortController(); this.active = controller;
     const globals = new GlobalStore();
@@ -137,6 +92,7 @@ export class BrowserWorkspace {
         },
         onRequest: (request, id) => details.set(id, { ...details.get(id), request }),
         onResponse: (response, id) => details.set(id, { ...details.get(id), ...response }),
+        onProgress,
         onVariables: value => { variables = value; },
         requestInput: request => new Promise(resolve => { this.pending = { request: { ...request, requestId: crypto.randomUUID() }, resolve }; }),
       });
@@ -161,22 +117,15 @@ export class BrowserWorkspace {
     setRequestAuth: async (_scope, name) => { this.idle(); await this.storage.update(data => { data.requestAuth = name; }); },
     getDocInputs: async () => (await this.storage.read()).docInputs,
     forgetDocInput: async (_scope, key) => { await this.storage.update(data => { delete data.docInputs[key]; }); },
-    listScenarios: async () => [...(this.localFolder?.items ?? this.projectScenarios), ...(await this.storage.read()).scenarios],
+    listScenarios: async () => [...this.projectScenarios],
     previewScenario: async (_scope, source) => this.preview(source),
     saveScenario: async (_scope, source, _bindings, expected, metadata) => this.save(source, expected, false, metadata),
     saveScenarioDraft: async (_scope, source, _bindings, expected, metadata) => this.save(source, expected, true, metadata),
-    deleteScenario: async (_project, id, expected) => {
-      this.writable(id);
-      this.idle(); await this.storage.update(data => {
-        const item = data.scenarios.find(item => item.id === id);
-        if (item && item.updatedAt !== expected) throw new Error("시나리오가 변경되었습니다. 목록을 새로고침하세요.");
-        data.scenarios = data.scenarios.filter(item => item.id !== id);
-      });
-    },
-    runScenario: async (_scope, source, _bindings, inputs) => {
+    deleteScenario: async () => { throw new Error("시나리오는 원본 YAML과 index.json에서 관리하세요. 웹에서는 조회·실행만 가능합니다."); },
+    runScenario: async (_scope, source, _bindings, inputs, onProgress) => {
       const preview = await this.preview(source);
       if (preview.issues.length || preview.executionIssues?.length) throw new Error([...preview.issues, ...(preview.executionIssues ?? [])].join("\n"));
-      return this.run(preview.scenario, inputs);
+      return this.run(preview.scenario, inputs, onProgress);
     },
     execute: async (_scope, key, request) => {
       const operation = this.catalog.operations.find(op => op.key === key);
@@ -199,7 +148,7 @@ export class BrowserWorkspace {
       if (submission.value !== null && actualType !== definition.type) throw new Error("입력값 형식이 올바르지 않습니다");
       this.pending = null; pending.resolve(submission.value);
     },
-    readScenarioFile: pickYaml,
+    readScenarioFile: async () => { throw new Error("YAML은 scenarios-url로 연결하세요"); },
   } as ApiTestingBridge;
   destroy() { this.projectLoad?.abort(); this.cancel(); this.storage.close(); }
 }

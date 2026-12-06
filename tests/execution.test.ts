@@ -288,3 +288,17 @@ test("a 401 or 403 says what the step's authentication setting likely means", as
     assert.equal(await run("globals.token", "/forbidden"), "HTTP 403 응답 (2xx 아님) · 이 계정에 권한이 없을 수 있습니다");
   } finally { await new Promise<void>(r => server.close(() => r())); }
 });
+
+test("progress reports sequential starts and final failed, skipped and cancelled states", async () => {
+  const scenario = scenarioSchema.parse({ version: 1, id: "progress", name: "진행", steps: [1, 2].map(i => ({ id: `step${i}`, server: "api", api: { method: "GET", path: "/" } })) });
+  const events: Array<{ completed: number; total: number; currentId: string | null; statuses: string[] }> = [];
+  const options = { projectId: "progress", environment: "dev", servers: {}, onProgress: (event: { completed: number; total: number; currentId: string | null; steps: Array<{ status: string }> }) => { events.push({ completed: event.completed, total: event.total, currentId: event.currentId, statuses: event.steps.map(step => step.status) }); } };
+  await new ApiRunner().run(scenario, options);
+  assert.deepEqual(events, [
+    { completed: 0, total: 2, currentId: "step1", statuses: [] },
+    { completed: 2, total: 2, currentId: null, statuses: ["blocked", "skipped"] },
+  ]);
+  events.length = 0;
+  await new ApiRunner().run(scenario, { ...options, signal: AbortSignal.abort() });
+  assert.deepEqual(events, [{ completed: 2, total: 2, currentId: null, statuses: ["cancelled", "cancelled"] }]);
+});

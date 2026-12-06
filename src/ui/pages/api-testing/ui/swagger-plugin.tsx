@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ApiCatalog, ApiDocInput, ApiScope, ApiTestingBridge } from "../../../../core/shared/workspace";
 import { docInputFromRequest } from "../../../../core/shared/doc-inputs";
 import { RequestAuthPanel } from "../../../features/api-testing/configure-request-auth/index";
@@ -147,14 +147,18 @@ export function createSwaggerPlugin(options: {
       opsFilter: (taggedOps: any, phrase: string) => filterOperations(taggedOps, phrase),
     },
     wrapComponents: {
-      // The spec's title stays, its long description folds so the operations start sooner.
+      // The page header already owns the title and version. Keep spec details in a disclosure.
       // InfoContainer, not info: OAS 3.1 specs swap in their own info component.
       InfoContainer: (Original: SwaggerComponent) => function CompactInfo(props: any) {
         const [open, setOpen] = useState(false);
-        const description = textValue(mapValue(props.specSelectors?.info?.(), "description"));
+        const id = useId();
+        const info = props.specSelectors?.info?.();
+        const description = textValue(mapValue(info, "description"));
+        const hasDetails = description.trim() || mapValue(info, "contact") || mapValue(info, "license") || mapValue(info, "termsOfService");
+        if (!hasDetails) return null;
         return <div className={`api-doc-info${open ? " is-open" : ""}`}>
-          <Original {...props} />
-          {description.trim() && <button type="button" className="api-compose-link api-doc-info-toggle" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? "설명 접기" : "설명 보기"}</button>}
+          <button type="button" className="api-doc-info-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}><Icon name="expand_more" size={15} />API 소개</button>
+          <div id={id} hidden={!open}><Original {...props} /></div>
         </div>;
       },
       parameters: (Original: SwaggerComponent) => function RememberedParameters(props: any) {

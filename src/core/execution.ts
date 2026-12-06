@@ -20,6 +20,7 @@ export type RunOptions = {
   onRequest?: (request: ApiRequestTrace, stepId: string) => void;
   onResponse?: (response: { headers: Record<string, string>; body: Json }, stepId: string) => void;
   onVariables?: (variables: Variables) => void;
+  onProgress?: (progress: { completed: number; total: number; currentId: string | null; steps: StepResult[] }) => void;
   resolveOperation?: (server: string, api: Scenario["steps"][number]["api"]) => { method: string; path: string; bodySchema?: Json; parameters?: Array<{ name: string; location: string; type: string; style?: string; explode?: boolean }> };
 };
 
@@ -183,6 +184,7 @@ export class ApiRunner {
           results.push({ id: step.id, name: scenarioStepLabel(step), status: options.signal?.aborted ? "cancelled" : "skipped", durationMs: 0 });
           continue;
         }
+        options.onProgress?.({ completed: results.length, total: scenario.steps.length, currentId: step.id, steps: [...results] });
         const started = Date.now();
         // Time spent waiting for someone to type an input is not the API's time.
         let waitedMs = 0;
@@ -297,6 +299,7 @@ export class ApiRunner {
           stopped = scenario.onFailure === "stop" || status === "cancelled";
         }
       }
+      options.onProgress?.({ completed: results.length, total: scenario.steps.length, currentId: null, steps: [...results] });
       options.onVariables?.(structuredClone(context.vars));
       return { status: results.some(r => r.status === "cancelled") ? "cancelled" : results.some(r => r.status === "failed") ? "failed" : results.some(r => r.status === "blocked") ? "blocked" : "passed", steps: results };
     } finally { release(); }
