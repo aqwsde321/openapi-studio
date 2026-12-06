@@ -245,7 +245,7 @@ test("Authorize token drives individual Swagger calls and persists in the browse
   await item.getByRole("button", { name: "Execute", exact: true }).click();
   await expect(item.getByRole("region", { name: "API 응답", exact: true })).toContainText("201");
   await page.reload(); await page.getByRole("button", { name: /Authorize/ }).first().click();
-  await expect(page.getByRole("dialog", { name: "API 요청 인증" })).toContainText("연결됨 · docsToken");
+  await expect(page.getByRole("dialog", { name: "API 요청 인증" })).toContainText("연결됨 · accessToken");
 });
 test("scenario sidebar searches names, descriptions, and APIs and opens the selected flow", async ({ page }) => {
   await page.goto("/");

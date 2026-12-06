@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DEFAULT_TOKEN_NAME, defaultTokenChoice } from "../lib/defaults";
 import type { ApiGlobal, ApiScope, ApiTestingBridge } from "../../../../../core/shared/workspace";
 
 const NEW_TOKEN = "\u0000new";
@@ -9,14 +10,14 @@ export function RequestAuthPanel({ scope, bridge }: { scope: ApiScope; bridge: A
   const [active, setActive] = useState<string | null>(null);
   const [choice, setChoice] = useState("");
   const [token, setToken] = useState("");
-  const [tokenName, setTokenName] = useState("docsToken");
+  const [tokenName, setTokenName] = useState(DEFAULT_TOKEN_NAME);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const load = () => Promise.all([bridge.listGlobals({ projectId: scope.projectId }), bridge.getRequestAuth(scope)]);
   const apply = ([values, reference]: [ApiGlobal[], string | null]) => {
     setVariables(values); setActive(reference);
-    // Point at what is connected; with no string variables yet, start on entering a new token.
-    setChoice(reference ?? (values.some(v => v.type === "string") ? "" : NEW_TOKEN));
+    // Point at what is connected (or the obvious candidate); with no string variables yet, start on entering a new token.
+    setChoice(defaultTokenChoice(values, reference) ?? NEW_TOKEN);
   };
   const refresh = async () => apply(await load());
   useEffect(() => { let live = true;
