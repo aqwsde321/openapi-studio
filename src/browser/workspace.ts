@@ -47,9 +47,10 @@ export class BrowserWorkspace {
     for (const [index, step] of scenario.steps.entries()) {
       const label = `${index+1}단계 · ${step.name || step.id}`;
       const matches = this.catalog.operations.filter(op => "operationId" in step.api ? op.operationId === step.api.operationId : op.method === step.api.method && op.path === step.api.path);
-      if (matches.length !== 1) { issues.push(`${label}: 현재 API 명세에서 API를 찾을 수 없습니다`); continue; }
-      const op = matches[0];
-      issues.push(...op.warnings.map(warning => `${label}: ${warning}`));
+      // A step whose API is gone is reported once, but its globals still count so later steps are not blamed for it.
+      const op = matches.length === 1 ? matches[0] : undefined;
+      if (!op) issues.push(`${label}: 현재 API 명세에서 API를 찾을 수 없습니다`);
+      if (op) issues.push(...op.warnings.map(warning => `${label}: ${warning}`));
       const auth = step.auth === "none" ? undefined : step.auth ?? scenario.auth;
       if (auth) {
         const name = auth.slice(8);
@@ -57,12 +58,12 @@ export class BrowserWorkspace {
         if (!available.has(name)) executionIssues.push(`${label}: 인증 전역변수 '${name}' 값이 없습니다. 전역변수에서 설정하세요`);
         else if (!produced.has(name) && (typeof globals[name] !== "string" || !/^[A-Za-z0-9._~+/-]+=*$/.test(globals[name] as string))) executionIssues.push(`${label}: 인증 전역변수 '${name}'는 Bearer 접두사 없는 토큰 문자열이어야 합니다`);
       }
-      for (const p of op.parameters.filter(p => p.required && p.location !== "cookie")) {
+      for (const p of op?.parameters.filter(p => p.required && p.location !== "cookie") ?? []) {
         if (p.location === "header" && p.name.toLowerCase() === "authorization" && auth) continue;
         const values = p.location === "path" ? step.request.pathParams : p.location === "query" ? step.request.query : step.request.headers;
         if (!Object.entries(values ?? {}).some(([key,value]) => (p.location === "header" ? key.toLowerCase() === p.name.toLowerCase() : key === p.name) && value !== "" && value !== null)) issues.push(`${label}: 필수 입력 '${p.name}'이 없습니다`);
       }
-      if (op.bodyRequired && step.request.body === undefined && step.request.multipart === undefined) issues.push(`${label}: 요청 본문이 필요합니다`);
+      if (op?.bodyRequired && step.request.body === undefined && step.request.multipart === undefined) issues.push(`${label}: 요청 본문이 필요합니다`);
       if (Object.keys(step.request.cookies ?? {}).length || Object.keys(step.request.headers ?? {}).some(key => key.toLowerCase() === "cookie")) issues.push(`${label}: 쿠키는 브라우저가 자동으로 관리합니다. 직접 쿠키 설정을 제거하세요.`);
       for (const match of JSON.stringify([step.request, step.expect]).matchAll(/\{\{globals\.([A-Za-z][A-Za-z0-9_]*)\}\}/g))
         if (!available.has(match[1])) executionIssues.push(`${label}: 전역변수 '${match[1]}' 값이 없습니다. 전역변수에서 설정하세요`);
