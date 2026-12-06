@@ -65,7 +65,7 @@ test("web workspace rejects scenario creation, editing, draft saving, deletion a
   await assert.rejects(workspace.save(source), /원본 YAML/);
   await assert.rejects(workspace.bridge.saveScenario(scope, source, {}), /조회·실행/);
   await assert.rejects(workspace.bridge.saveScenarioDraft(scope, source, {}), /조회·실행/);
-  await assert.rejects(workspace.bridge.deleteScenario(scope.projectId, "old"), /조회·실행/);
+  await assert.rejects(workspace.bridge.deleteScenario(scope.projectId, "old", "2026-01-01T00:00:00.000Z"), /조회·실행/);
   await assert.rejects(workspace.bridge.readScenarioFile(), /scenarios-url/);
   assert.deepEqual(await workspace.bridge.listScenarios(scope.projectId), []);
   assert.deepEqual(storage.data.scenarios, []);
@@ -95,7 +95,7 @@ test("bulk globals merge atomically and reject invalid names and active executio
   await workspace.bridge.setGlobals(config.scope, { userId: "123", token: "abc" });
   assert.deepEqual(storage.data.globals, { keep: "old", userId: "123", token: "abc" });
   await assert.rejects(workspace.bridge.setGlobals(config.scope, { partial: "secret", "bad-name": "secret" }));
-  assert.equal(storage.data.globals.partial, undefined);
+  assert.equal(Object.hasOwn(storage.data.globals, "partial"), false);
   workspace.active = new AbortController();
   await assert.rejects(workspace.bridge.setGlobals(config.scope, { token: "new" }), /실행 중/);
   assert.equal(storage.data.globals.token, "abc");
