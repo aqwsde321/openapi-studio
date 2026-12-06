@@ -67,8 +67,8 @@ export function readOpenApi(source: string): ApiCatalog {
       });
       const requestBody = deref(op.requestBody);
       const content = object(requestBody.content);
-      if (Object.keys(content).length && !content["application/json"]) warnings.push("현재 요청 본문은 application/json만 지원합니다");
-      const json = object(content["application/json"]);
+      if (Object.keys(content).length && !content["application/json"] && !content["multipart/form-data"]) warnings.push("현재 요청 본문은 JSON과 multipart/form-data만 지원합니다");
+      const json = object(content["application/json"] ?? content["multipart/form-data"]);
       const bodySchema = json.schema ? deref(json.schema) : undefined;
       operations.push({
         key: `${method.toUpperCase()} ${path}`, method: method.toUpperCase(), path, operationId: label(op.operationId) || undefined,

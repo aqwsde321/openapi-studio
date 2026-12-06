@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "scenarios": [
+    { "file": "login-items.yaml", "groupPath": ["샘플"], "tags": ["응답 연결"] },
+    { "file": "upload.yaml", "groupPath": ["샘플"], "tags": ["파일 업로드"] }
+  ]
+}

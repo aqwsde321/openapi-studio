@@ -1,0 +1,22 @@
+name: 파일 업로드 확인
+server: backend
+steps:
+  - name: 테스트 파일 전송
+    api: POST /upload
+    multipart:
+      - kind: file
+        name: file
+        file:
+          name: sample.txt
+          type: text/plain
+          source:
+            kind: generated
+            format: txt
+            size: 1024
+      - kind: text
+        name: description
+        value: README 업로드 데모
+    expect:
+      - source: status
+        operator: equals
+        value: 200

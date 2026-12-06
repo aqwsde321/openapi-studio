@@ -82,7 +82,7 @@ export class BrowserWorkspace {
         const values = p.location === "path" ? step.request.pathParams : p.location === "query" ? step.request.query : step.request.headers;
         if (!Object.entries(values ?? {}).some(([key,value]) => (p.location === "header" ? key.toLowerCase() === p.name.toLowerCase() : key === p.name) && value !== "" && value !== null)) issues.push(`${label}: 필수 입력 '${p.name}'이 없습니다`);
       }
-      if (op.bodyRequired && step.request.body === undefined) issues.push(`${label}: 요청 본문이 필요합니다`);
+      if (op.bodyRequired && step.request.body === undefined && step.request.multipart === undefined) issues.push(`${label}: 요청 본문이 필요합니다`);
       if (Object.keys(step.request.cookies ?? {}).length || Object.keys(step.request.headers ?? {}).some(key => key.toLowerCase() === "cookie")) issues.push(`${label}: 쿠키는 브라우저가 자동으로 관리합니다. 직접 쿠키 설정을 제거하세요.`);
       for (const match of JSON.stringify([step.request, step.expect]).matchAll(/\{\{globals\.([A-Za-z][A-Za-z0-9_]*)\}\}/g))
         if (!available.has(match[1])) executionIssues.push(`${label}: 전역변수 '${match[1]}' 값이 없습니다. 전역변수에서 설정하세요`);

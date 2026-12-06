@@ -15,6 +15,22 @@ export function demoBackend(): Plugin {
       if (path === "/demo-api/slow") { const timer = setTimeout(() => send(200, { ok: true }), 2_000); res.on("close", () => clearTimeout(timer)); return; }
       if (path === "/demo-api/auth/login" && req.method === "POST") { res.setHeader("Set-Cookie", "studio-session=demo; Path=/demo-api; HttpOnly; SameSite=Lax"); send(200, { accessToken: "demo-access-token" }); return; }
       if (path === "/demo-api/session" && req.method === "GET") { send(req.headers.cookie?.includes("studio-session=demo") ? 200 : 401, { authenticated: req.headers.cookie?.includes("studio-session=demo") ?? false }); return; }
+      if (path === "/demo-api/upload" && req.method === "POST") {
+        try {
+          const chunks: Buffer[] = [];
+          let size = 0;
+          for await (const chunk of req) {
+            size += chunk.length;
+            if (size > 6_000_000) { send(413, { message: "업로드는 6MB 이하입니다" }); return; }
+            chunks.push(Buffer.from(chunk));
+          }
+          const data = await new Response(Buffer.concat(chunks), { headers: { "content-type": req.headers["content-type"] ?? "" } }).formData();
+          const file = data.get("file");
+          if (!file || typeof file === "string") { send(400, { message: "file이 필요합니다" }); return; }
+          send(200, { filename: file.name, type: file.type, size: file.size, description: data.get("description") ?? "" });
+        } catch { send(400, { message: "multipart 본문을 확인하세요" }); }
+        return;
+      }
       if (req.headers.authorization !== "Bearer demo-access-token") { send(401, { message: "로그인이 필요합니다" }); return; }
       if (path === "/demo-api/items" && req.method === "POST") {
         try {
