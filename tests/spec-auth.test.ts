@@ -7,7 +7,8 @@ test("public specifications use browser credentials without requesting an accoun
   const requests: RequestInit[] = [];
   t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => { requests.push(options); return new Response("{}"); });
   assert.equal(await (await fetchSpec(url, "include", async () => { assert.fail("unexpected login"); })).text(), "{}");
-  assert.deepEqual(requests, [{ credentials: "include" }]);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].credentials, "include");
 });
 test("Basic authentication retries failed accounts and encodes Unicode credentials", async t => {
   const requests: RequestInit[] = [];

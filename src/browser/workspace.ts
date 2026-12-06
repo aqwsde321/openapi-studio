@@ -108,7 +108,7 @@ export class BrowserWorkspace {
     return this.storage.update(data => {
       const index = data.scenarios.findIndex(saved => saved.id === scenario.id);
       const previous = data.scenarios[index];
-      if (previous && previous.updatedAt !== expectedUpdatedAt) throw new Error("같은 시나리오가 변경되었습니다. 목록에서 최신 내용을 다시 여세요.");
+      if (previous?.updatedAt !== expectedUpdatedAt) throw new Error("같은 시나리오가 변경되었습니다. 목록에서 최신 내용을 다시 여세요.");
       const item: SavedApiScenario = {
         id: scenario.id, name: scenario.name, source: stringifyScenario(scenario, true, undefined, { [this.config.scope.serverId]: this.config.project.servers[0].name }),
         bindings: {}, updatedAt: new Date(Math.max(Date.now(), previous ? Date.parse(previous.updatedAt)+1 : 0)).toISOString(), draft,

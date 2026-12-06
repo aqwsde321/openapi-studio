@@ -63,6 +63,48 @@ test("<openapi-studio> tag mounts from attributes alone and unmounts on removal"
   await expect.poll(() => page.locator("style[data-openapi-studio]").count()).toBe(0);
   expect(errors).toEqual([]);
 });
+test("replacing a custom element cancels its pending spec load and mounts the next Studio", async ({ page }) => {
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, options) => {
+      if (String(input).endsWith("/demo/openapi.json")) {
+        document.body.dataset.specLoad = "pending";
+        return new Promise<Response>((_, reject) => {
+          options?.signal?.addEventListener("abort", () => {
+            document.body.dataset.specLoad = "aborted";
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        });
+      }
+      return fetch(input, options);
+    };
+  });
+  await page.goto("/element.html");
+  await expect(page.locator("body")).toHaveAttribute("data-spec-load", "pending");
+  await page.locator("openapi-studio").evaluate(previous => {
+    const next = document.createElement("openapi-studio");
+    next.setAttribute("spec-url", "/demo/openapi.json?replacement");
+    previous.replaceWith(next);
+  });
+  await expect(page.locator("body")).toHaveAttribute("data-spec-load", "aborted");
+  await expect(page.getByRole("heading", { name: "Demo Backend API 1.0.0", exact: true })).toBeVisible();
+  await expect(page.locator("style[data-openapi-studio]")).toHaveCount(1);
+});
+
+test("a custom element inserted before removing the mounted Studio takes over", async ({ page }) => {
+  await page.goto("/element.html");
+  const heading = page.getByRole("heading", { name: "Demo Backend API 1.0.0", exact: true });
+  await expect(heading).toBeVisible();
+  await page.locator("openapi-studio").evaluate(previous => {
+    const next = document.createElement("openapi-studio");
+    next.setAttribute("spec-url", "/demo/openapi.json");
+    previous.after(next);
+    previous.remove();
+  });
+  await expect(heading).toBeVisible();
+  await expect(page.locator("style[data-openapi-studio]")).toHaveCount(1);
+});
+
 test("automatic icons use the script's CDN version and are removed and recreated with Studio", async ({ page }) => {
   await openFaviconPage(page);
   await expect(page.getByRole("heading", { name: "Demo Backend API 1.0.0", exact: true })).toBeVisible();

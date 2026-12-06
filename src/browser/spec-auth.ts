@@ -12,8 +12,9 @@ export async function fetchSpec(
   url: string,
   credentials: RequestCredentials,
   requestAccount: (request: SpecAuthRequest) => Promise<SpecCredentials | null>,
+  signal?: AbortSignal,
 ): Promise<Response> {
-  let response = await fetch(url, { credentials });
+  let response = await fetch(url, { credentials, signal });
   let failed = false;
   while (response.status === 401) {
     const challenge = response.headers.get("www-authenticate");
@@ -23,14 +24,15 @@ export async function fetchSpec(
     const account = await requestAccount({ url: target, failed });
     if (!account) throw new Error("명세 인증을 취소했습니다");
     // Do not forward an explicitly entered account through another redirect.
-    response = await fetch(target, { credentials, headers: { Authorization: basicAuthorization(account) }, redirect: "error" });
+    response = await fetch(target, { credentials, headers: { Authorization: basicAuthorization(account) }, redirect: "error", signal });
     failed = true;
   }
   if (!response.ok) throw new Error(`명세를 불러오지 못했습니다 (HTTP ${response.status})`);
   return response;
 }
 
-export function requestSpecAccount(element: HTMLElement, request: SpecAuthRequest): Promise<SpecCredentials | null> {
+export function requestSpecAccount(element: HTMLElement, request: SpecAuthRequest, signal: AbortSignal): Promise<SpecCredentials | null> {
+  signal.throwIfAborted();
   return new Promise(resolve => {
     const form = document.createElement("form");
     form.className = "studio-spec-auth";
@@ -56,7 +58,10 @@ export function requestSpecAccount(element: HTMLElement, request: SpecAuthReques
     const wasConnected = element.isConnected;
     const observer = new MutationObserver(() => { if (wasConnected && !element.isConnected) finish(null); });
     observer.observe(document.documentElement, { childList: true, subtree: true });
+    const abort = () => finish(null);
+    signal.addEventListener("abort", abort, { once: true });
     const finish = (account: SpecCredentials | null) => {
+      signal.removeEventListener("abort", abort);
       observer.disconnect(); password.input.value = ""; form.remove(); resolve(account);
     };
     cancel.onclick = () => finish(null);

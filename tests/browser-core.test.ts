@@ -66,6 +66,9 @@ test("YAML save preserves portable server names and rejects stale editor overwri
   const second = await workspace.save(source, first.updatedAt);
   assert.notEqual(second.updatedAt, first.updatedAt);
   await assert.rejects(workspace.bridge.deleteScenario(workspace.config.scope.projectId, second.id, first.updatedAt));
+  await workspace.bridge.deleteScenario(workspace.config.scope.projectId, second.id, second.updatedAt);
+  await assert.rejects(workspace.save(source, second.updatedAt), /변경되었습니다/);
+  assert.deepEqual(await workspace.bridge.listScenarios(workspace.config.scope.projectId), []);
 });
 test("browser-managed cookie parameters do not block login followed by a cookie request", async () => {
   const workspace = new BrowserWorkspace(resolveConfiguration({ element: "#app", specUrl: "/demo/openapi.json" }, catalog, "https://backend.test/ui"), catalog, memoryStorage());

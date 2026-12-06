@@ -3,7 +3,11 @@ import { stringifyScenario, type Scenario } from "../core/shared/scenario";
 import { manifestSchema } from "./project-scenarios";
 
 type Writer = { write(data: string): Promise<void>; close(): Promise<void>; abort(): Promise<void> };
-type LocalFile = { getFile(): Promise<{ size: number; text(): Promise<string> }>; createWritable(): Promise<Writer> };
+type LocalFile = {
+  getFile(): Promise<{ size: number; lastModified: number; text(): Promise<string> }>;
+  isSameEntry(other: LocalFile): Promise<boolean>;
+  createWritable(): Promise<Writer>;
+};
 export type LocalDirectory = {
   name: string;
   getFileHandle(name: string, options?: { create?: boolean }): Promise<LocalFile>;
@@ -39,6 +43,8 @@ export class LocalScenarioFolder {
   private manifest: Manifest = emptyManifest();
   private manifestSource: string | null = null;
   private originals = new Map<string, string>();
+  private emptyFiles = new Map<string, { handle: LocalFile; lastModified?: number }>();
+  private unlistedWrites = new Map<string, string>();
   private pending: { file: string; source: string } | null = null;
   private changing = false;
   items: SavedApiScenario[] = [];
@@ -78,7 +84,8 @@ export class LocalScenarioFolder {
   async reload(): Promise<void> {
     await this.exclusively(async () => {
       const source = await this.readManifest();
-      const manifest = source === null ? emptyManifest() : manifestSchema.parse(JSON.parse(source));
+      const knownEmptyIndex = source === "" && this.manifestSource === "";
+      const manifest = source === null || knownEmptyIndex ? emptyManifest() : manifestSchema.parse(JSON.parse(source));
       const originals = new Map<string, string>(); const items: SavedApiScenario[] = [];
       for (const { file, ...metadata } of manifest.scenarios) {
         localPath(file);
@@ -89,6 +96,13 @@ export class LocalScenarioFolder {
       }
       // Do not install a mixed snapshot if an editor changed the list while loading.
       if (await this.readManifest() !== source) throw conflict();
+      if (this.pending && !this.originals.has(this.pending.file)) {
+        this.unlistedWrites.set(this.pending.file, this.pending.source);
+      }
+      for (const file of originals.keys()) {
+        this.emptyFiles.delete(file);
+        this.unlistedWrites.delete(file);
+      }
       this.manifest = manifest; this.manifestSource = source; this.originals = originals; this.items = items; this.pending = null;
     });
   }
@@ -119,24 +133,48 @@ export class LocalScenarioFolder {
       manifestSchema.parse(manifest);
       const nextManifest = JSON.stringify(manifest, null, 2) + "\n";
       if (new TextEncoder().encode(nextManifest).byteLength > 1_000_000) throw new Error("목록은 1MB 이하만 지원합니다");
-      const expected = this.pending?.file === file ? this.pending.source : this.originals.get(file) ?? null;
       if (await this.readManifest() !== this.manifestSource) throw conflict();
-      if (await this.readFile(file) !== expected) {
-        if (expected === null) throw new Error("같은 이름의 파일이 이미 있습니다. 다른 파일명을 쓰세요.");
-        throw conflict();
+      const currentSource = await this.readFile(file);
+      const retrySource = this.pending?.file === file ? this.pending.source : this.unlistedWrites.get(file);
+      const expected = retrySource ?? this.originals.get(file) ?? null;
+      const creating = currentSource === null && expected === null && !this.emptyFiles.has(file);
+      if (currentSource === null && !creating) throw conflict();
+      const target = await this.target(file, creating);
+      if (expected === null) {
+        if (creating) this.emptyFiles.set(file, { handle: target });
+        const empty = this.emptyFiles.get(file);
+        if (!empty) throw new Error("같은 이름의 파일이 이미 있습니다. 다른 파일명을 쓰세요.");
+        if (!await empty.handle.isSameEntry(target)) throw conflict();
+        const entry = await target.getFile();
+        if (entry.size !== 0 || (empty.lastModified !== undefined && entry.lastModified !== empty.lastModified)) {
+          this.emptyFiles.delete(file);
+          throw conflict();
+        }
+        empty.lastModified = entry.lastModified;
+      } else if (currentSource !== expected) throw conflict();
+
+      const unchanged = async () => {
+        const current = await this.target(file);
+        if (!await target.isSameEntry(current)) return false;
+        const empty = this.emptyFiles.get(file);
+        if (empty && (await current.getFile()).lastModified !== empty.lastModified) return false;
+        return await this.text(current) === (expected ?? "") && await this.readManifest() === this.manifestSource;
+      };
+      if (retrySource === yaml) {
+        if (!await unchanged()) throw conflict();
+      } else {
+        await this.write(target, yaml, unchanged);
       }
-      const target = await this.target(file, expected === null);
-      await this.write(target, yaml, async () => {
-        const current = await this.readFile(file);
-        return current === (expected ?? "") && await this.readManifest() === this.manifestSource;
-      });
+      this.emptyFiles.delete(file);
+      this.unlistedWrites.delete(file);
       this.pending = { file, source: yaml };
       try {
         if (await this.readManifest() !== this.manifestSource) throw conflict();
         // Two files cannot be committed atomically through this browser API.
         if (nextManifest !== this.manifestSource) {
           const index = await this.directory.getFileHandle("index.json", { create: true });
-          await this.write(index, nextManifest, async () => (await this.readManifest()) === (this.manifestSource ?? ""));
+          await this.write(index, nextManifest, async () =>
+            await this.readManifest() === (this.manifestSource ?? "") && await this.readFile(file) === yaml);
         }
       } catch (error) {
         // A failed first index write can leave an empty file. Keep retries conservative.

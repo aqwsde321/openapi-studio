@@ -13,7 +13,9 @@ const catalog = readOpenApi(readFileSync(new URL("../demo/openapi.json", import.
 const missing = () => new DOMException("missing", "NotFoundError");
 function filesystem(initial: Record<string, string> = {}) {
   const files = new Map(Object.entries(initial));
-  const controls = { failWrite: "", failClose: "", beforeCloseCheck: undefined as undefined | ((path: string) => void) };
+  type Handle = Awaited<ReturnType<LocalDirectory["getFileHandle"]>>;
+  const handles = new Map<string, Handle>();
+  const controls = { failRead: "", failWrite: "", failClose: "", beforeCloseCheck: undefined as undefined | ((path: string) => void) };
   const directory = (prefix = ""): LocalDirectory => ({
     name: prefix || "api-scenarios",
     async getDirectoryHandle(name) {
@@ -24,8 +26,16 @@ function filesystem(initial: Record<string, string> = {}) {
     async getFileHandle(name, options) {
       const path = prefix + name;
       if (!files.has(path)) { if (!options?.create) throw missing(); files.set(path, ""); }
-      return {
-        async getFile() { if (!files.has(path)) throw missing(); const text = files.get(path)!; return { size: new TextEncoder().encode(text).byteLength, text: async () => text }; },
+      const cached = handles.get(path);
+      if (cached) return cached;
+      const handle: Handle = {
+        async isSameEntry(other) { return other === handle; },
+        async getFile() {
+          if (controls.failRead === path) throw new DOMException("read failed", "NotReadableError");
+          if (!files.has(path)) throw missing();
+          const text = files.get(path)!;
+          return { lastModified: 0, size: new TextEncoder().encode(text).byteLength, text: async () => text };
+        },
         async createWritable() {
           if (controls.failWrite === path) throw new DOMException("permission denied", "NotAllowedError");
           let buffer = "";
@@ -36,10 +46,13 @@ function filesystem(initial: Record<string, string> = {}) {
           };
         },
       };
+      handles.set(path, handle);
+      return handle;
     },
   });
   const handle = directory();
-  return { files, controls, handle, folder: new LocalScenarioFolder(handle, parseScenario, {}) };
+  function replaceFile(path: string, content: string) { handles.delete(path); files.set(path, content); }
+  return { files, controls, handle, replaceFile, folder: new LocalScenarioFolder(handle, parseScenario, {}) };
 }
 const index = (entries: Array<{ file: string; groupPath?: string[]; tags?: string[] }>) => JSON.stringify({ version: 1, scenarios: entries });
 
@@ -106,6 +119,61 @@ test("permission and disk errors preserve existing YAML and keep the connection 
   controls.failClose = ""; await folder.save("flow.yaml", yaml, {}, current.updatedAt);
 });
 
+test("a failed first YAML write can be retried while its empty file remains unchanged", async () => {
+  const { folder, files, controls } = filesystem({ "existing.yaml": "" });
+  await folder.reload();
+  await assert.rejects(folder.save("existing.yaml", yaml, {}), /이미 있습니다/);
+  controls.failClose = "new.yaml";
+  await assert.rejects(folder.save("new.yaml", yaml, {}), /disk full/);
+  assert.equal(files.get("new.yaml"), "");
+  controls.failClose = "";
+  await folder.save("new.yaml", yaml, {});
+  assert.match(files.get("new.yaml")!, /로그인/);
+  assert.deepEqual(JSON.parse(files.get("index.json")!).scenarios, [{ file: "new.yaml" }]);
+
+  controls.failWrite = "edited.yaml";
+  await assert.rejects(folder.save("edited.yaml", yaml, {}), /permission/);
+  controls.failWrite = "";
+  files.set("edited.yaml", "external edit");
+  await assert.rejects(folder.save("edited.yaml", yaml, {}), /변경/);
+  assert.equal(files.get("edited.yaml"), "external edit");
+});
+
+test("folder refresh preserves retries only for the original empty file", async () => {
+  const { folder, files, controls, replaceFile } = filesystem();
+  await folder.reload();
+  for (const name of ["retry.yaml", "replaced.yaml"]) {
+    controls.failWrite = name;
+    await assert.rejects(folder.save(name, yaml, {}), /permission/);
+  }
+  controls.failWrite = "";
+  replaceFile("replaced.yaml", "");
+  await folder.reload();
+  await assert.rejects(folder.save("replaced.yaml", yaml, {}), /변경/);
+  assert.equal(files.get("replaced.yaml"), "");
+  await folder.save("retry.yaml", yaml, {});
+  assert.match(files.get("retry.yaml")!, /로그인/);
+  assert.deepEqual(JSON.parse(files.get("index.json")!).scenarios, [{ file: "retry.yaml" }]);
+});
+
+test("retry preserves external deletion of an empty YAML before and after refresh", async () => {
+  for (const refresh of [false, true]) {
+    const { folder, files, controls } = filesystem();
+    await folder.reload();
+    controls.failWrite = "new.yaml";
+    await assert.rejects(folder.save("new.yaml", yaml, {}), /permission/);
+    assert.equal(files.get("new.yaml"), "");
+    controls.failWrite = "";
+    assert.ok(files.delete("new.yaml"));
+    if (refresh) await folder.reload();
+    await assert.rejects(folder.save("new.yaml", yaml, {}), /변경/);
+    await assert.rejects(folder.save("new.yaml", yaml, {}), /변경/);
+    assert.equal(files.has("new.yaml"), false);
+    assert.equal(files.has("index.json"), false);
+    assert.deepEqual(folder.items, []);
+  }
+});
+
 test("partial list write failures explain what was saved and permit a safe retry", async () => {
   const { folder, files, controls } = filesystem(); await folder.reload();
   controls.failWrite = "index.json";
@@ -117,6 +185,84 @@ test("partial list write failures explain what was saved and permit a safe retry
   await folder.save("flow.yaml", yaml, {});
   assert.equal(JSON.parse(files.get("index.json")!).scenarios.length, 1);
   assert.equal(folder.items.length, 1);
+});
+
+test("refresh keeps an unlisted YAML recoverable against the latest manifest", async () => {
+  const { folder, files, controls } = filesystem({ "index.json": index([]) });
+  await folder.reload();
+  controls.failClose = "index.json";
+  await assert.rejects(folder.save("new.yaml", yaml, {}), /index.json/);
+  files.set("other.yaml", yaml);
+  files.set("index.json", index([{ file: "other.yaml" }]));
+  await folder.reload();
+  controls.failClose = "";
+  controls.failWrite = "new.yaml"; // Only the manifest still needs writing.
+  await folder.save("new.yaml", yaml, { tags: ["회귀"] });
+  assert.deepEqual(JSON.parse(files.get("index.json")!).scenarios, [{ file: "other.yaml" }, { file: "new.yaml", tags: ["회귀"] }]);
+});
+
+test("recovering a failed first index write after refresh protects externally edited YAML", async () => {
+  const { folder, files, controls } = filesystem();
+  await folder.reload();
+  controls.failClose = "index.json";
+  await assert.rejects(folder.save("new.yaml", yaml, {}), /index.json/);
+  await folder.reload();
+  files.set("new.yaml", "external edit");
+  controls.failClose = "";
+  await assert.rejects(folder.save("new.yaml", yaml, {}), /변경/);
+  assert.equal(files.get("new.yaml"), "external edit");
+  assert.equal(files.get("index.json"), "");
+});
+
+test("retry after refresh preserves an external deletion of the unlisted YAML", async () => {
+  const manifest = index([]);
+  const { folder, files, controls } = filesystem({ "index.json": manifest });
+  await folder.reload();
+  controls.failClose = "index.json";
+  await assert.rejects(folder.save("new.yaml", yaml, {}), /index.json/);
+  controls.failClose = "";
+  await folder.reload();
+  assert.ok(files.delete("new.yaml"));
+  await assert.rejects(folder.save("new.yaml", yaml, {}), /변경/);
+  assert.equal(files.has("new.yaml"), false);
+  assert.equal(files.get("index.json"), manifest);
+  assert.deepEqual(folder.items, []);
+});
+
+test("a retry aborts the staged manifest if the YAML is deleted before commit", async () => {
+  const manifest = index([]);
+  const { folder, files, controls } = filesystem({ "index.json": manifest });
+  await folder.reload();
+  controls.failClose = "index.json";
+  await assert.rejects(folder.save("new.yaml", yaml, {}), /index.json/);
+  controls.failClose = "";
+  controls.beforeCloseCheck = path => {
+    if (path === "index.json") assert.ok(files.delete("new.yaml"));
+  };
+  await assert.rejects(folder.save("new.yaml", yaml, {}), /변경/);
+  assert.equal(files.has("new.yaml"), false);
+  assert.equal(files.get("index.json"), manifest);
+  assert.deepEqual(folder.items, []);
+});
+
+test("retry after the first file read fails accepts only the same empty entry", async () => {
+  const { folder, files, controls, replaceFile } = filesystem();
+  await folder.reload();
+  for (const file of ["retry.yaml", "replaced.yaml", "edited.yaml"]) {
+    controls.failRead = file;
+    await assert.rejects(folder.save(file, yaml, {}), { name: "NotReadableError" });
+    assert.equal(files.get(file), "");
+  }
+  controls.failRead = "";
+  replaceFile("replaced.yaml", "");
+  files.set("edited.yaml", "external edit");
+  await folder.reload();
+  await assert.rejects(folder.save("replaced.yaml", yaml, {}), /변경/);
+  await assert.rejects(folder.save("edited.yaml", yaml, {}), /변경/);
+  await folder.save("retry.yaml", yaml, {});
+  assert.equal(files.get("replaced.yaml"), "");
+  assert.equal(files.get("edited.yaml"), "external edit");
+  assert.deepEqual(JSON.parse(files.get("index.json")!).scenarios, [{ file: "retry.yaml" }]);
 });
 
 test("reload installs complete snapshots and handles removed entries without touching files", async () => {
