@@ -119,6 +119,29 @@ export function Diagram({ source, title }: DiagramDefinition) {
   useEffect(() => { decorateFlowBadges(dialog.current); }, [svgMarkup]);
   const trigger = useRef<HTMLButtonElement>(null);
   const [zoom, setZoom] = useState(100);
+  const [fit, setFit] = useState<"width" | "screen">("width");
+  const viewport = useRef<HTMLDivElement>(null);
+  const [fittedWidth, setFittedWidth] = useState<number>();
+  useEffect(() => {
+    const element = viewport.current;
+    if (!element || !svgMarkup) return;
+    const measure = () => {
+      const svg = element.querySelector("svg");
+      const box = svg?.viewBox.baseVal;
+      if (!box?.width || !box.height) return;
+      const style = getComputedStyle(element);
+      const width = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const height = element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      setFittedWidth(Math.max(1, fit === "width" ? width : Math.min(width, height * box.width / box.height)));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element); measure();
+    return () => observer.disconnect();
+  }, [svgMarkup, fit]);
+  const changeFit = (next: "width" | "screen") => {
+    setFit(next); setZoom(100);
+    viewport.current?.scrollTo({ top: 0, left: 0 });
+  };
   const renderDiagram = async () => {
     setStatus("loading");
     try {
@@ -134,7 +157,7 @@ export function Diagram({ source, title }: DiagramDefinition) {
     }
   };
   const open = () => {
-    setZoom(100);
+    changeFit("width");
     if (!dialog.current?.open) dialog.current?.showModal();
     if (status === "ready" && svgMarkup) {
       return;
@@ -142,18 +165,20 @@ export function Diagram({ source, title }: DiagramDefinition) {
     if (status !== "loading") void renderDiagram();
   };
   return <div className="api-diagram">
-    <button ref={trigger} type="button" className="api-diagram-trigger" aria-haspopup="dialog" disabled={status === "loading"} onClick={open}>
+    <button ref={trigger} type="button" className="api-diagram-trigger" aria-label={title} aria-haspopup="dialog" disabled={status === "loading"} onClick={open}>
       {title}{status === "loading" ? " · 그리는 중…" : ""}
     </button>
     {status === "error" && <p role="alert">다이어그램을 표시하지 못했습니다. 버튼을 다시 눌러 재시도하세요.</p>}
     <dialog ref={dialog} className="api-diagram-dialog" onClose={() => trigger.current?.focus()}>
-      <div className="api-actions"><strong className="api-diagram-title">{title}</strong>
-        <button type="button" onClick={() => setZoom(v => Math.max(60, v - 20))}>축소</button><span>{zoom}%</span>
-        <button type="button" onClick={() => setZoom(v => Math.min(250, v + 20))}>확대</button>
-        <button type="button" onClick={() => dialog.current?.close()}>닫기</button>
-      </div>
-      <div className="api-diagram-viewport">
-        {svgMarkup ? <div className="api-diagram-zoom" style={{ width: `${zoom}%`, minWidth: zoom >= 100 ? "100%" : undefined }} dangerouslySetInnerHTML={{ __html: svgMarkup }} /> : status === "error" ? <p role="alert">다이어그램을 표시하지 못했습니다. 닫고 버튼을 다시 눌러 재시도하세요.</p> : <p>다이어그램을 그리는 중…</p>}
+      <header className="api-diagram-toolbar"><strong className="api-diagram-title">{title}</strong>
+        <div className="api-diagram-controls">
+          <div className="api-diagram-fit" role="group" aria-label="다이어그램 맞춤"><button type="button" aria-pressed={fit === "screen"} onClick={() => changeFit("screen")}>화면 맞추기</button><button type="button" aria-pressed={fit === "width"} onClick={() => changeFit("width")}>너비 맞추기</button></div>
+          <div className="api-diagram-scale" role="group" aria-label="다이어그램 확대 축소"><button type="button" aria-label="축소" disabled={zoom <= 20} onClick={() => setZoom(v => Math.max(20, v - 20))}>−</button><output aria-label="확대 비율">{zoom}%</output><button type="button" aria-label="확대" disabled={zoom >= 300} onClick={() => setZoom(v => Math.min(300, v + 20))}>＋</button></div>
+          <button type="button" className="api-diagram-close" onClick={() => dialog.current?.close()}>닫기</button>
+        </div>
+      </header>
+      <div ref={viewport} className="api-diagram-viewport" tabIndex={0} aria-label="다이어그램 스크롤 영역">
+        {svgMarkup ? <div className="api-diagram-zoom" style={{ width: fittedWidth ? `${fittedWidth * zoom / 100}px` : "100%" }} dangerouslySetInnerHTML={{ __html: svgMarkup }} /> : status === "error" ? <p role="alert">다이어그램을 표시하지 못했습니다. 닫고 버튼을 다시 눌러 재시도하세요.</p> : <p>다이어그램을 그리는 중…</p>}
       </div>
     </dialog>
   </div>;
