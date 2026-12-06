@@ -68,6 +68,24 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
     void bridge.previewScenario(scope, current.source, {}).then(next => { if (active) { setCheckedById(all => ({ ...all, [current.id]: { source: current.source, preview: next } })); setError(""); } }).catch(error => { if (active) { setCheckedById(all => { const { [current.id]: _gone, ...rest } = all; return rest; }); setError(errorText(error)); } }).finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
   }, [bridge, scope, current?.id, current?.source, globalAccess.revision, revision, busy]);
+  // Check the other scenarios in the background so opening one never shows an empty body first.
+  useEffect(() => {
+    if (busy) return;
+    let active = true;
+    void (async () => {
+      for (const item of scenarios) {
+        if (!active) return;
+        if (item.id === current?.id || checkedById[item.id]?.source === item.source) continue;
+        try {
+          const next = await bridge.previewScenario(scope, item.source, {});
+          if (active) setCheckedById(all => all[item.id]?.source === item.source ? all : ({ ...all, [item.id]: { source: item.source, preview: next } }));
+        } catch { /* The scenario shows its own error when opened. */ }
+      }
+    })();
+    return () => { active = false; };
+    // checkedById is read only to skip finished ones; reacting to it would restart the loop on every result.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bridge, scope, scenarios, current?.id, busy, globalAccess.revision]);
   const run = useCallback(async () => {
     if (!current || busy || checking || current.draft) return;
     onBusy(true); setRunning(true); setProgress(null); setError(""); setNotice("");
