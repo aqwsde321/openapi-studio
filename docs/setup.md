@@ -15,22 +15,21 @@
   <title>OpenAPI Studio</title>
 </head>
 <body style="margin:0">
-  <openapi-studio spec-url="/openapi.json"></openapi-studio>
+  <openapi-studio spec-url="/v3/api-docs"></openapi-studio>
   <script src="https://cdn.jsdelivr.net/npm/openapi-studio@latest/dist/openapi-studio.standalone.js"></script>
 </body>
 </html>
 ```
 
-`/openapi.json`은 예시입니다. `spec-url`을 현재 프로젝트의 **OpenAPI 명세(JSON/YAML) 주소**로 바꾸세요. Swagger UI 화면 주소가 아니라 그 화면이 불러오는 명세 주소입니다. `@latest`는 최신 배포 버전을 사용합니다. 운영에서 업데이트 영향을 통제하려면 `@latest` 대신 특정 버전을 지정하세요.
+`/v3/api-docs`는 Spring Boot(springdoc) 기본값입니다. `spec-url`을 현재 프로젝트의 **OpenAPI 명세(JSON/YAML) 주소**로 바꾸세요. Swagger UI 화면 주소가 아니라 그 화면이 불러오는 명세 주소입니다. `@latest`는 최신 배포 버전을 사용합니다. 운영에서 업데이트 영향을 통제하려면 `@latest` 대신 특정 버전을 지정하세요.
 
 ### Spring Boot 예시
 
 예를 들어 OpenAPI 명세를 `/v3/api-docs`로 제공하는 Spring Boot 프로젝트에서는 다음 순서로 적용합니다.
 
 1. 위 HTML을 `src/main/resources/static/api-studio.html`에 저장합니다.
-2. 태그를 `<openapi-studio spec-url="/v3/api-docs"></openapi-studio>`로 바꿉니다.
-3. 애플리케이션을 실행하고 `http://localhost:8080/api-studio.html`을 엽니다.
-4. 시나리오도 사용하려면 [작성 가이드](scenarios.md)에 따라 YAML과 `index.json`을 추가하고 `scenarios-url`로 연결합니다.
+2. 애플리케이션을 실행하고 `http://localhost:8080/api-studio.html`을 엽니다.
+3. 시나리오도 사용하려면 [작성 가이드](scenarios.md)에 따라 YAML과 `index.json`을 추가하고 `scenarios-url`로 연결합니다.
 
 포트·컨텍스트 경로·명세 주소는 실제 서버 설정에 맞춥니다. 다른 프레임워크에서도 정적 HTML을 제공하는 폴더에 같은 파일을 두면 됩니다. 명세와 API를 제공하는 서버에서 HTML도 함께 제공하면 기존 브라우저 인증을 활용할 수 있습니다.
 
@@ -56,7 +55,7 @@ AI에게 맡기는 방법은 [AI 설정 가이드](ai-setup.md)에 있습니다.
 API 설명에 ```` ```mermaid ```` 블록을 쓴다면 `mermaid` 속성을 추가합니다.
 
 ```html
-<openapi-studio spec-url="/openapi.json" mermaid></openapi-studio>
+<openapi-studio spec-url="/v3/api-docs" mermaid></openapi-studio>
 ```
 
 다이어그램을 처음 열 때 필요한 파일을 추가로 내려받습니다. 속성이 없으면 다이어그램 원문이 코드로 표시됩니다.

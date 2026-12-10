@@ -26,9 +26,11 @@ npm run dev
 | `src/index.tsx` | 진입점. `init()`과 `<openapi-studio>` 태그 등록 |
 | `src/mermaid.ts` | 별도 Mermaid 번들의 진입점 |
 | `src/core/` | 화면과 무관한 로직: OpenAPI 파싱, 시나리오 YAML, 실행 엔진 |
-| `src/browser/` | 브라우저 연결: 설정 해석, IndexedDB 저장, 파일 다운로드 |
+| `src/browser/` | 브라우저 연결: 설정 해석, 명세 인증, 프로젝트 시나리오 로딩, IndexedDB 저장(전역변수·문서 입력값) |
+| `src/cli/` | `openapi-studio` 명령(`init`, `validate`, `run`) |
 | `src/ui/` | 화면 (pages / features / entities / shared) |
 | `public/` | 파비콘. 빌드 시 `dist/`로 복사 |
+| `templates/` | `init`과 사용자가 복사하는 HTML·지침·스킬·예제 |
 | `demo/` | 데모 명세·백엔드·시나리오 |
 | `tests/` | 단위 테스트(`*.test.ts`)와 E2E(`e2e/`) |
 
@@ -61,12 +63,13 @@ PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium
 
 ## 빌드 결과물
 
-`npm run build`는 두 번 빌드해 `dist/`에 아래 파일을 만듭니다.
+`npm run build`는 타입 검사 후 본 스크립트, Mermaid 엔진, CLI를 차례로 빌드해 `dist/`에 아래 파일을 만듭니다.
 
 | 파일 | 설명 |
 |---|---|
 | `openapi-studio.standalone.js` | 본 스크립트. React·CSS 포함 |
 | `openapi-studio.mermaid.js` | Mermaid 엔진. `mermaid` 옵션을 켰을 때만 내려받음 |
+| `openapi-studio-cli.mjs` | `npx openapi-studio` 명령. 의존성을 포함한 Node 20용 단일 파일 |
 | `*.LICENSES.txt` | 각 번들에 포함된 서드파티 라이선스 |
 | `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | 파비콘 |
 
@@ -88,21 +91,20 @@ const studio = await OpenAPIStudio.init({
   specUrl: "/v3/api-docs",
   scenariosUrl: "./api-scenarios/index.json", // 선택: 페이지 URL 기준 프로젝트 시나리오 목록
   storageKey: "my-backend",
-  baseUrl: undefined,           // 생략 시 servers[0] → 명세 origin
-  serverName: "backend",        // YAML에 쓰이는 서버 이름
-  environmentName: "default",   // 시나리오 environments 검사에 쓰이는 이름
+  baseUrl: undefined,           // 생략 시 명세 servers → 명세 origin
   credentials: "same-origin",
   mermaid: false,               // true 또는 Mermaid 파일 주소
 });
 studio.destroy();
 ```
 
-태그 속성은 같은 옵션의 kebab-case(`spec-url`, `scenarios-url`, `storage-key`, `base-url`, `server-name`, `environment-name`, `credentials`, `mermaid`)입니다. 태그를 DOM에서 제거하면 `destroy()`가 호출됩니다.
+태그 속성은 같은 옵션의 kebab-case(`spec-url`, `scenarios-url`, `storage-key`, `base-url`, `credentials`, `mermaid`)입니다. 태그를 DOM에서 제거하면 `destroy()`가 호출됩니다.
 
-프로젝트 시나리오 목록은 `{ "version": 1, "scenarios": [{ "file": "login.yaml" }] }` 형태입니다. 전체 목록을 읽은 후 메모리 목록을 교체하고 IndexedDB의 사용자 시나리오는 보존합니다. 로딩 오류는 화면에 표시하며 명세 문서는 계속 사용할 수 있습니다. 자세한 문법과 폴더 규약은 [시나리오 작성 가이드](docs/scenarios.md)를 참고하세요.
+프로젝트 시나리오 목록은 `{ "version": 1, "scenarios": [{ "file": "login.yaml" }] }` 형태입니다. 목록을 읽은 뒤 화면의 시나리오 목록을 교체합니다. 목록 파일 자체를 읽지 못하면 전체가 실패하고, 개별 YAML 오류는 그 파일만 이전에 읽은 내용을 유지합니다. 로딩 오류는 화면에 표시하며 명세 문서는 계속 사용할 수 있습니다. 자세한 문법과 폴더 규약은 [시나리오 작성 가이드](docs/scenarios.md)를 참고하세요.
 
 `baseUrl` 해석 규칙:
-- 생략하면 OpenAPI `servers`의 첫 주소(변수 기본값 적용)를 쓰고, 없으면 명세를 제공한 서버의 origin을 씁니다. 상대 주소는 명세 URL 기준입니다.
+- 생략하면 OpenAPI `servers`의 주소(변수 기본값 적용)를 쓰고, 없으면 명세를 제공한 서버의 origin을 씁니다. 상대 주소는 명세 URL 기준입니다.
+- `servers`가 여러 개면 처음에는 첫 주소를 쓰고, 화면 머리말에서 바꾼 선택은 브라우저에 기억합니다. `baseUrl`을 지정하면 이 주소만 씁니다.
 - path·operation 단위 `servers` 재정의가 있으면 `baseUrl`을 반드시 지정해야 합니다.
 
 ## 배포

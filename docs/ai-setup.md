@@ -15,15 +15,17 @@
 1. 프로젝트가 제공하는 OpenAPI 3.0/3.1 명세(JSON·YAML) 주소를 찾아줘.
    - Swagger UI가 있다면 그 화면이 불러오는 명세를 사용해줘.
    - 명세가 없거나 Swagger 2.0뿐이면 먼저 알려줘.
-2. 정적 HTML을 제공하는 경로에 api-studio.html을 만들어줘.
+2. 정적 HTML을 제공하는 경로를 찾고, 그 아래 api-scenarios 폴더를 시나리오 폴더로 정해줘.
+3. 프로젝트 루트에서 npx openapi-studio init <시나리오 폴더>를 실행해줘.
+   - 시나리오 목록(index.json), 작성 가이드(docs/api-scenarios.md), 에이전트 지침(AGENTS.md, CLAUDE.md가 있으면 그 파일에도 추가), Claude Code 스킬이 준비돼.
+   - 이미 있는 파일은 덮어쓰지 않아. 출력에서 만든 파일과 건너뛴 파일을 확인해줘.
+   - Node가 없으면 index.json을 {"version":1,"scenarios":[]}로 만들고, 아래 가이드를 docs/api-scenarios.md로 옮기고, AGENTS.md 또는 CLAUDE.md에 시나리오 작성 전 이 가이드를 읽으라는 내용을 추가해줘. 기존 내용은 보존해줘.
+   - 가이드 원문: https://github.com/aqwsde321/openapi-studio/blob/main/docs/scenarios.md
+4. 시나리오 폴더 옆에 api-studio.html을 만들어줘.
    - <openapi-studio spec-url="찾은 명세 주소" scenarios-url="./api-scenarios/index.json"></openapi-studio> 태그를 넣어줘.
    - 스크립트는 https://cdn.jsdelivr.net/npm/openapi-studio@latest/dist/openapi-studio.standalone.js 를 불러와줘.
-3. 같은 경로에 api-scenarios/index.json을 {"version":1,"scenarios":[]}로 만들어줘.
-   - 기존 파일은 덮어쓰지 말고 보존해줘.
-4. 아래 가이드를 읽고 프로젝트의 docs/api-scenarios.md에 작성 규칙과 실제 저장 폴더·URL을 기록해줘.
-   - 원문: https://github.com/aqwsde321/openapi-studio/blob/main/docs/scenarios.md
-5. 프로젝트의 에이전트 지침 파일(AGENTS.md 또는 CLAUDE.md)에 시나리오 작성 전 이 가이드를 읽으라는 내용을 추가해줘.
-   - 기존 내용은 보존해줘.
+   - 이미 있으면 덮어쓰지 말고 알려줘.
+5. docs/api-scenarios.md의 "설치할 때 결정할 경로" 표에 이 프로젝트의 실제 파일 경로와 URL을 채워줘.
 6. 실제 명세와 맞는 안전한 조회 시나리오 하나를 만들어 index.json에 등록해줘.
    - 토큰·비밀번호·개인정보를 파일에 넣지 마줘.
    - 적절한 조회 API가 없으면 목록을 비워둬줘.
