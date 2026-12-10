@@ -11,7 +11,9 @@ function cleanDiagram(svg: string): string {
   const doc = new DOMParser().parseFromString(clean, "image/svg+xml");
   const walker = doc.createTreeWalker(doc.documentElement, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
-    walker.currentNode.textContent = (walker.currentNode.textContent ?? "").replace(/&#(\d+);/g, (original, number) => Number(number) <= 0x10ffff ? String.fromCodePoint(Number(number)) : original);
+    walker.currentNode.textContent = (walker.currentNode.textContent ?? "").replace(/&#(\d+);/g, (original, number) =>
+      Number(number) <= 0x10ffff ? String.fromCodePoint(Number(number)) : original,
+    );
   }
   return new XMLSerializer().serializeToString(doc.documentElement);
 }
@@ -51,7 +53,9 @@ function decorateFlowBadges(root: Element | null) {
     line.append(badge, document.createTextNode(`  ${match[3]}`));
     const bounds = badge.getBBox();
     const background = document.createElementNS(ns, "rect");
-    Object.entries({ x: bounds.x - 4, y: bounds.y - 1, width: bounds.width + 8, height: bounds.height + 2, rx: 7 }).forEach(([key, value]) => background.setAttribute(key, String(value)));
+    Object.entries({ x: bounds.x - 4, y: bounds.y - 1, width: bounds.width + 8, height: bounds.height + 2, rx: 7 }).forEach(
+      ([key, value]) => background.setAttribute(key, String(value)),
+    );
     background.setAttribute("fill", global ? "#f6f1fc" : linked ? "#f1faf5" : "#edf7fa");
     background.setAttribute("stroke", global ? "#c9b9e6" : linked ? "#b8dec9" : "#a8cfe0");
     background.setAttribute("stroke-width", "0.7");
@@ -83,7 +87,9 @@ export function Diagram({ source, title }: DiagramDefinition) {
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [svgMarkup, setSvgMarkup] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { decorateFlowBadges(dialog.current); }, [svgMarkup]);
+  useEffect(() => {
+    decorateFlowBadges(dialog.current);
+  }, [svgMarkup]);
   const trigger = useRef<HTMLButtonElement>(null);
   const [zoom, setZoom] = useState(100);
   const [fit, setFit] = useState<"width" | "screen">("width");
@@ -99,14 +105,16 @@ export function Diagram({ source, title }: DiagramDefinition) {
       const style = getComputedStyle(element);
       const width = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const height = element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      setFittedWidth(Math.max(1, fit === "width" ? width : Math.min(width, height * box.width / box.height)));
+      setFittedWidth(Math.max(1, fit === "width" ? width : Math.min(width, (height * box.width) / box.height)));
     };
     const observer = new ResizeObserver(measure);
-    observer.observe(element); measure();
+    observer.observe(element);
+    measure();
     return () => observer.disconnect();
   }, [svgMarkup, fit]);
   const changeFit = (next: "width" | "screen") => {
-    setFit(next); setZoom(100);
+    setFit(next);
+    setZoom(100);
     viewport.current?.scrollTo({ top: 0, left: 0 });
   };
   const renderDiagram = async () => {
@@ -131,24 +139,63 @@ export function Diagram({ source, title }: DiagramDefinition) {
     }
     if (status !== "loading") void renderDiagram();
   };
-  return <div className="api-diagram">
-    <button ref={trigger} type="button" className="api-diagram-trigger" aria-label={title} aria-haspopup="dialog" disabled={status === "loading"} onClick={open}>
-      {title}{status === "loading" ? " · 그리는 중…" : ""}
-    </button>
-    {status === "error" && <p role="alert">다이어그램을 표시하지 못했습니다. 버튼을 다시 눌러 재시도하세요.</p>}
-    <dialog ref={dialog} className="api-diagram-dialog" onClose={() => trigger.current?.focus()}>
-      <header className="api-diagram-toolbar"><strong className="api-diagram-title">{title}</strong>
-        <div className="api-diagram-controls">
-          <div className="api-diagram-fit" role="group" aria-label="다이어그램 맞춤"><button type="button" aria-pressed={fit === "screen"} onClick={() => changeFit("screen")}>화면 맞추기</button><button type="button" aria-pressed={fit === "width"} onClick={() => changeFit("width")}>너비 맞추기</button></div>
-          <div className="api-diagram-scale" role="group" aria-label="다이어그램 확대 축소"><button type="button" aria-label="축소" disabled={zoom <= 20} onClick={() => setZoom(v => Math.max(20, v - 20))}>−</button><output aria-label="확대 비율">{zoom}%</output><button type="button" aria-label="확대" disabled={zoom >= 300} onClick={() => setZoom(v => Math.min(300, v + 20))}>＋</button></div>
-          <button type="button" className="api-diagram-close" onClick={() => dialog.current?.close()}>닫기</button>
+  return (
+    <div className="api-diagram">
+      <button
+        ref={trigger}
+        type="button"
+        className="api-diagram-trigger"
+        aria-label={title}
+        aria-haspopup="dialog"
+        disabled={status === "loading"}
+        onClick={open}
+      >
+        {title}
+        {status === "loading" ? " · 그리는 중…" : ""}
+      </button>
+      {status === "error" && <p role="alert">다이어그램을 표시하지 못했습니다. 버튼을 다시 눌러 재시도하세요.</p>}
+      <dialog ref={dialog} className="api-diagram-dialog" onClose={() => trigger.current?.focus()}>
+        <header className="api-diagram-toolbar">
+          <strong className="api-diagram-title">{title}</strong>
+          <div className="api-diagram-controls">
+            <div className="api-diagram-fit" role="group" aria-label="다이어그램 맞춤">
+              <button type="button" aria-pressed={fit === "screen"} onClick={() => changeFit("screen")}>
+                화면 맞추기
+              </button>
+              <button type="button" aria-pressed={fit === "width"} onClick={() => changeFit("width")}>
+                너비 맞추기
+              </button>
+            </div>
+            <div className="api-diagram-scale" role="group" aria-label="다이어그램 확대 축소">
+              <button type="button" aria-label="축소" disabled={zoom <= 20} onClick={() => setZoom(v => Math.max(20, v - 20))}>
+                −
+              </button>
+              <output aria-label="확대 비율">{zoom}%</output>
+              <button type="button" aria-label="확대" disabled={zoom >= 300} onClick={() => setZoom(v => Math.min(300, v + 20))}>
+                ＋
+              </button>
+            </div>
+            <button type="button" className="api-diagram-close" onClick={() => dialog.current?.close()}>
+              닫기
+            </button>
+          </div>
+        </header>
+        <div ref={viewport} className="api-diagram-viewport" tabIndex={0} aria-label="다이어그램 스크롤 영역">
+          {svgMarkup ? (
+            <div
+              className="api-diagram-zoom"
+              style={{ width: fittedWidth ? `${(fittedWidth * zoom) / 100}px` : "100%" }}
+              dangerouslySetInnerHTML={{ __html: svgMarkup }}
+            />
+          ) : status === "error" ? (
+            <p role="alert">다이어그램을 표시하지 못했습니다. 닫고 버튼을 다시 눌러 재시도하세요.</p>
+          ) : (
+            <p>다이어그램을 그리는 중…</p>
+          )}
         </div>
-      </header>
-      <div ref={viewport} className="api-diagram-viewport" tabIndex={0} aria-label="다이어그램 스크롤 영역">
-        {svgMarkup ? <div className="api-diagram-zoom" style={{ width: fittedWidth ? `${fittedWidth * zoom / 100}px` : "100%" }} dangerouslySetInnerHTML={{ __html: svgMarkup }} /> : status === "error" ? <p role="alert">다이어그램을 표시하지 못했습니다. 닫고 버튼을 다시 눌러 재시도하세요.</p> : <p>다이어그램을 그리는 중…</p>}
-      </div>
-    </dialog>
-  </div>;
+      </dialog>
+    </div>
+  );
 }
 
 /** Keep Swagger's HTML sanitization; render only explicit Mermaid blocks separately. */
@@ -159,7 +206,8 @@ function DescriptionMarkdownView({ Original, source, ...props }: { Original: Com
     const diagrams: DiagramDefinition[] = [];
     // Without the Mermaid option, diagram sources stay visible as ordinary code.
     if (!mermaidEnabled()) return { text: source ?? "", diagrams };
-    const marker = (diagramSource: string, title = "Mermaid 다이어그램 보기") => `<pre>STUDIODIAGRAM${id}_${diagrams.push({ source: diagramSource, title }) - 1}</pre>`;
+    const marker = (diagramSource: string, title = "Mermaid 다이어그램 보기") =>
+      `<pre>STUDIODIAGRAM${id}_${diagrams.push({ source: diagramSource, title }) - 1}</pre>`;
     let text = source ?? "";
     text = text.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, details => {
       const diagramSource = extractDiagramSource(details);
@@ -175,28 +223,49 @@ function DescriptionMarkdownView({ Original, source, ...props }: { Original: Com
     let live = true;
     const mounted = new Map<HTMLElement, Root>();
     const scan = () => {
-      for (const [node, renderer] of mounted) if (!node.isConnected) { renderer.unmount(); mounted.delete(node); }
+      for (const [node, renderer] of mounted)
+        if (!node.isConnected) {
+          renderer.unmount();
+          mounted.delete(node);
+        }
       root.current?.querySelectorAll("pre").forEach(node => {
         if (mounted.has(node)) return;
         const index = prepared.diagrams.findIndex((_, i) => node.textContent?.trim() === `STUDIODIAGRAM${id}_${i}`);
         if (index < 0) return;
         node.textContent = "";
-        const renderer = createRoot(node); mounted.set(node, renderer);
+        const renderer = createRoot(node);
+        mounted.set(node, renderer);
         renderer.render(<Diagram {...prepared.diagrams[index]} />);
       });
     };
     const observer = new MutationObserver(scan);
     observer.observe(root.current, { childList: true, subtree: true });
-    queueMicrotask(() => { if (live) scan(); });
-    return () => { live = false; observer.disconnect(); queueMicrotask(() => mounted.forEach(renderer => renderer.unmount())); };
+    queueMicrotask(() => {
+      if (live) scan();
+    });
+    return () => {
+      live = false;
+      observer.disconnect();
+      queueMicrotask(() => mounted.forEach(renderer => renderer.unmount()));
+    };
   }, [prepared, id]);
-  return <div ref={root} className="api-rich-description" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
-    <Original {...props} source={prepared.text} />
-  </div>;
+  return (
+    <div
+      ref={root}
+      className="api-rich-description"
+      onClick={event => event.stopPropagation()}
+      onKeyDown={event => event.stopPropagation()}
+    >
+      <Original {...props} source={prepared.text} />
+    </div>
+  );
 }
 
 /**
  * Swagger re-renders every description whenever any operation opens or closes, which reset the
  * HTML and redrew every diagram (a visible jump). Only the text and class decide the output.
  */
-export const DescriptionMarkdown = memo(DescriptionMarkdownView, (a, b) => a.Original === b.Original && a.source === b.source && a.className === b.className);
+export const DescriptionMarkdown = memo(
+  DescriptionMarkdownView,
+  (a, b) => a.Original === b.Original && a.source === b.source && a.className === b.className,
+);

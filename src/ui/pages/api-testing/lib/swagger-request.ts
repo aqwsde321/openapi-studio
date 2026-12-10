@@ -34,15 +34,17 @@ export function operationSpec(operation: ApiOperation): Record<string, unknown> 
     ...(parameter.example !== undefined ? { example: parameter.example } : {}),
   }));
   const hasBody = operation.bodySchema !== undefined || operation.bodyExample !== undefined || operation.bodyRequired;
-  const requestBody = hasBody ? {
-    required: operation.bodyRequired,
-    content: {
-      "application/json": {
-        ...(operation.bodySchema !== undefined ? { schema: operation.bodySchema } : {}),
-        ...(operation.bodyExample !== undefined ? { example: operation.bodyExample } : {}),
-      },
-    },
-  } : undefined;
+  const requestBody = hasBody
+    ? {
+        required: operation.bodyRequired,
+        content: {
+          "application/json": {
+            ...(operation.bodySchema !== undefined ? { schema: operation.bodySchema } : {}),
+            ...(operation.bodyExample !== undefined ? { example: operation.bodyExample } : {}),
+          },
+        },
+      }
+    : undefined;
   return {
     tags: operation.tags?.length ? operation.tags : [operation.tag || "기타"],
     summary: operation.summary,
@@ -74,34 +76,42 @@ export function buildSpec(catalog: ApiCatalog, baseUrl: string): Record<string, 
   if (!baseUrl) return raw;
   // This embed executes against one configured backend. Keep Swagger's server
   // selectors consistent with that address, without changing the source catalog.
-  const paths = isRecord(raw.paths) ? Object.fromEntries(Object.entries(raw.paths).map(([path, value]) => {
-    if (!isRecord(value)) return [path, value];
-    const item = { ...value };
-    delete item.servers;
-    for (const method of ["get", "put", "post", "delete", "options", "head", "patch", "trace"]) {
-      if (!isRecord(item[method])) continue;
-      const operation = { ...item[method] };
-      delete operation.servers;
-      item[method] = operation;
-    }
-    return [path, item];
-  })) : raw.paths;
+  const paths = isRecord(raw.paths)
+    ? Object.fromEntries(
+        Object.entries(raw.paths).map(([path, value]) => {
+          if (!isRecord(value)) return [path, value];
+          const item = { ...value };
+          delete item.servers;
+          for (const method of ["get", "put", "post", "delete", "options", "head", "patch", "trace"]) {
+            if (!isRecord(item[method])) continue;
+            const operation = { ...item[method] };
+            delete operation.servers;
+            item[method] = operation;
+          }
+          return [path, item];
+        }),
+      )
+    : raw.paths;
   return { ...raw, paths, servers: [{ url: baseUrl }] };
 }
 
 export function requestBodyValue(catalog: ApiCatalog, selection: Selection, system: SwaggerSystem): Json | undefined {
   const operation = catalog.operations.find(item => item.key === `${selection.method.toUpperCase()} ${selection.path}`);
-  const operationHasBody = operation && (operation.bodySchema !== undefined || operation.bodyExample !== undefined || operation.bodyRequired);
+  const operationHasBody =
+    operation && (operation.bodySchema !== undefined || operation.bodyExample !== undefined || operation.bodyRequired);
   if (!operationHasBody) return undefined;
   let value = toPlain(system.oas3Selectors?.requestBodyValue(selection.path, selection.method));
   if ((value === undefined || value === null || value === "") && operation?.bodyExample !== undefined) value = operation.bodyExample;
   if (value === null && operation?.bodyExample === undefined) return undefined;
   if (typeof value === "string") {
     if (!value.trim()) return undefined;
-    try { return JSON.parse(value) as Json; }
-    catch { throw new Error("요청 본문 JSON 문법을 확인하세요"); }
+    try {
+      return JSON.parse(value) as Json;
+    } catch {
+      throw new Error("요청 본문 JSON 문법을 확인하세요");
+    }
   }
-  return value === undefined ? undefined : value as Json;
+  return value === undefined ? undefined : (value as Json);
 }
 
 export function buildRequest(catalog: ApiCatalog, selection: Selection, system: SwaggerSystem): Scenario["steps"][number]["request"] {
@@ -135,7 +145,13 @@ export function requestUrl(baseUrl: string, path: string, request: Scenario["ste
     const base = new URL(baseUrl);
     const url = new URL(`${base.toString().replace(/\/$/, "")}${resolvedPath}`);
     for (const [name, value] of Object.entries(request.query ?? {})) {
-      if (value !== undefined) appendQueryParameter(url, name, value, operation?.parameters.find(parameter => parameter.location === "query" && parameter.name === name));
+      if (value !== undefined)
+        appendQueryParameter(
+          url,
+          name,
+          value,
+          operation?.parameters.find(parameter => parameter.location === "query" && parameter.name === name),
+        );
     }
     return url.toString();
   } catch {
@@ -145,14 +161,19 @@ export function requestUrl(baseUrl: string, path: string, request: Scenario["ste
 
 export function displayRequest(selection: Selection, url: string, request: Scenario["steps"][number]["request"]): Record<string, unknown> {
   const headers = { ...(request.headers ?? {}) };
-  const cookies = Object.entries(request.cookies ?? {}).filter(([, value]) => value !== undefined && value !== null && typeof value !== "object").map(([name, value]) => `${name}=${String(value)}`);
+  const cookies = Object.entries(request.cookies ?? {})
+    .filter(([, value]) => value !== undefined && value !== null && typeof value !== "object")
+    .map(([name, value]) => `${name}=${String(value)}`);
   if (cookies.length) headers.cookie = [headers.cookie, ...cookies].filter(Boolean).join("; ");
-  if (request.body !== undefined && !Object.keys(headers).some(name => name.toLowerCase() === "content-type")) headers["content-type"] = "application/json";
+  if (request.body !== undefined && !Object.keys(headers).some(name => name.toLowerCase() === "content-type"))
+    headers["content-type"] = "application/json";
   return {
     method: selection.method.toUpperCase(),
     url,
     headers,
-    ...(request.body !== undefined ? { body: typeof request.body === "string" ? request.body : JSON.stringify(request.body, null, 2) } : {}),
+    ...(request.body !== undefined
+      ? { body: typeof request.body === "string" ? request.body : JSON.stringify(request.body, null, 2) }
+      : {}),
   };
 }
 
@@ -189,8 +210,10 @@ export function tagNames(system: SwaggerSystem, catalog: ApiCatalog): string[] {
   const keySeq = tagged?.keySeq?.();
   const names = keySeq?.toArray?.().filter((value): value is string => typeof value === "string") ?? [];
   if (names.length) return names;
-  return [...new Set([
-    ...(catalog.tags?.map(tag => tag.name) ?? []),
-    ...catalog.operations.flatMap(operation => operation.tags?.length ? operation.tags : [operation.tag || "기타"]),
-  ])];
+  return [
+    ...new Set([
+      ...(catalog.tags?.map(tag => tag.name) ?? []),
+      ...catalog.operations.flatMap(operation => (operation.tags?.length ? operation.tags : [operation.tag || "기타"])),
+    ]),
+  ];
 }

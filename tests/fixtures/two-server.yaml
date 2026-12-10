@@ -49,7 +49,7 @@ steps:
 
   - name: 관리자 답변 등록
     server: admin
-    api: 'POST /inquiries/{id}/answers'
+    api: "POST /inquiries/{id}/answers"
     auth: globals.adminAccessToken
     pathParams: { id: "{{steps.2.response.body./id}}" }
     body: { content: 테스트 답변입니다 }
@@ -58,7 +58,7 @@ steps:
 
   - name: 회원 문의 답변 확인
     server: member
-    api: 'GET /inquiries/{id}'
+    api: "GET /inquiries/{id}"
     auth: globals.memberAccessToken
     pathParams: { id: "{{steps.2.response.body./id}}" }
     expect:

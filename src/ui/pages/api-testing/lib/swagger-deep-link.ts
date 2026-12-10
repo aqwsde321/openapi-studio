@@ -9,10 +9,17 @@ export function deepLinkHash(key: SwaggerDeepLinkKey, shown: boolean): string {
 }
 
 export function deepLinkKeyFromHash(hash: string): SwaggerDeepLinkKey | undefined {
-  const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(part => {
-    try { return decodeURIComponent(part); }
-    catch { return part; }
-  });
+  const parts = hash
+    .replace(/^#\/?/, "")
+    .split("/")
+    .filter(Boolean)
+    .map(part => {
+      try {
+        return decodeURIComponent(part);
+      } catch {
+        return part;
+      }
+    });
   if (parts[0] === "operations-tag" && parts[1]) return ["operations-tag", parts[1]];
   if (parts[0] === "operations" && parts[1] && parts[2]) return ["operations", parts[1], parts[2]];
   if (parts[0] && parts[1]) return ["operations", parts[0], parts.slice(1).join("/")];
@@ -27,7 +34,11 @@ let quiet = 0;
 /** Runs Swagger layout changes that shouldn't move the URL hash. */
 export function withoutDeepLink(change: () => void): void {
   quiet++;
-  try { change(); } finally { quiet--; }
+  try {
+    change();
+  } finally {
+    quiet--;
+  }
 }
 
 export const deepLinkQuiet = () => quiet > 0;
@@ -37,9 +48,7 @@ export function updateDeepLinkHash(key: unknown, shown: unknown): void {
   const [kind, tag, operationId] = key;
   if (kind !== "operations-tag" && kind !== "operations") return;
   const hash = deepLinkHash(
-    kind === "operations-tag"
-      ? ["operations-tag", String(tag)]
-      : ["operations", String(tag), String(operationId)],
+    kind === "operations-tag" ? ["operations-tag", String(tag)] : ["operations", String(tag), String(operationId)],
     shown,
   );
   if (window.location.hash === hash) return;
@@ -57,10 +66,12 @@ export function updateDeepLinkHash(key: unknown, shown: unknown): void {
 export function scrollToDeepLink(key: SwaggerDeepLinkKey): void {
   const root = document.querySelector(".api-swagger-renderer");
   if (!root) return;
-  const target = key[0] === "operations-tag"
-    ? [...root.querySelectorAll<HTMLElement>(".opblock-tag")].find(element => element.dataset.tag === key[1])
-    : [...root.querySelectorAll<HTMLElement>(".opblock")].find(element =>
-      element.dataset.studioDeepLinkTag === key[1] && element.dataset.studioDeepLinkOperation === key[2]);
+  const target =
+    key[0] === "operations-tag"
+      ? [...root.querySelectorAll<HTMLElement>(".opblock-tag")].find(element => element.dataset.tag === key[1])
+      : [...root.querySelectorAll<HTMLElement>(".opblock")].find(
+          element => element.dataset.studioDeepLinkTag === key[1] && element.dataset.studioDeepLinkOperation === key[2],
+        );
   target?.scrollIntoView({ block: "start" });
 }
 

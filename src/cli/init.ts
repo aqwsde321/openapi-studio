@@ -5,16 +5,27 @@ export type InitAssets = { guide: string; skill: string; instructions: string; i
 export type InitOptions = { scenarioDir: string; assets: InitAssets; guidePath?: string };
 export type InitResult = { created: string[]; updated: string[]; skipped: string[] };
 
-const exists = (path: string) => access(path).then(() => true, () => false);
-const start = "<!-- openapi-studio:scenarios -->", end = "<!-- /openapi-studio:scenarios -->";
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  );
+const start = "<!-- openapi-studio:scenarios -->",
+  end = "<!-- /openapi-studio:scenarios -->";
 
 /** Sets a backend project up for agent-written scenarios. Never overwrites a file that already exists. */
-export async function initProject(root: string, { scenarioDir, assets, guidePath = "docs/api-scenarios.md" }: InitOptions): Promise<InitResult> {
+export async function initProject(
+  root: string,
+  { scenarioDir, assets, guidePath = "docs/api-scenarios.md" }: InitOptions,
+): Promise<InitResult> {
   const result: InitResult = { created: [], updated: [], skipped: [] };
   const fill = (text: string) => text.replaceAll("{{SCENARIO_DIR}}", scenarioDir.replace(/\/+$/, "")).replaceAll("{{GUIDE}}", guidePath);
   const create = async (file: string, text: string) => {
     const path = join(root, file);
-    if (await exists(path)) { result.skipped.push(file); return; }
+    if (await exists(path)) {
+      result.skipped.push(file);
+      return;
+    }
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, text);
     result.created.push(file);
@@ -25,8 +36,14 @@ export async function initProject(root: string, { scenarioDir, assets, guidePath
   const block = `${start}\n## API 시나리오\n\n${fill(assets.instructions).trimEnd()}\n${end}\n`;
   for (const file of ["AGENTS.md", "CLAUDE.md"]) {
     const path = join(root, file);
-    if (!await exists(path)) { if (file === "AGENTS.md") await create(file, block); continue; }
-    if ((await readFile(path, "utf8")).includes(start)) { result.skipped.push(file); continue; }
+    if (!(await exists(path))) {
+      if (file === "AGENTS.md") await create(file, block);
+      continue;
+    }
+    if ((await readFile(path, "utf8")).includes(start)) {
+      result.skipped.push(file);
+      continue;
+    }
     await appendFile(path, `\n${block}`);
     result.updated.push(file);
   }

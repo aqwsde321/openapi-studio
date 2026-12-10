@@ -25,18 +25,32 @@ type Run = {
 };
 type Artifact = { id: number; name: string; expired: boolean };
 type RunQuery = {
-  owner: string; repo: string; workflow_id: string; event: string;
-  branch: string; head_sha: string; per_page: number;
+  owner: string;
+  repo: string;
+  workflow_id: string;
+  event: string;
+  branch: string;
+  head_sha: string;
+  per_page: number;
 };
 type ArtifactQuery = { owner: string; repo: string; run_id: number; per_page: number };
 
 const run = (changes: Partial<Run> = {}): Run => ({
-  id: 10, head_sha: sha, event: "push", head_branch: "main",
+  id: 10,
+  head_sha: sha,
+  event: "push",
+  head_branch: "main",
   head_repository: { full_name: `${owner}/${repo}` },
-  status: "completed", conclusion: "success", run_attempt: 1, ...changes,
+  status: "completed",
+  conclusion: "success",
+  run_attempt: 1,
+  ...changes,
 });
 const artifact = (changes: Partial<Artifact> = {}): Artifact => ({
-  id: 70, name: `npm-package-${sha}-1`, expired: false, ...changes,
+  id: 70,
+  name: `npm-package-${sha}-1`,
+  expired: false,
+  ...changes,
 });
 
 function fakeActions(frames: Run[][], artifacts: Artifact[] = [artifact()]) {
@@ -49,14 +63,16 @@ function fakeActions(frames: Run[][], artifacts: Artifact[] = [artifact()]) {
     throw new Error("Artifact listing must use paginate");
   };
   const github = {
-    rest: { actions: {
-      listWorkflowRuns: async (query: RunQuery) => {
-        const index = runQueries.length;
-        runQueries.push(query);
-        return { data: { workflow_runs: frames[Math.min(index, frames.length - 1)] ?? [] } };
+    rest: {
+      actions: {
+        listWorkflowRuns: async (query: RunQuery) => {
+          const index = runQueries.length;
+          runQueries.push(query);
+          return { data: { workflow_runs: frames[Math.min(index, frames.length - 1)] ?? [] } };
+        },
+        listWorkflowRunArtifacts,
       },
-      listWorkflowRunArtifacts,
-    } },
+    },
     paginate: async (method: unknown, query: ArtifactQuery) => {
       assert.equal(method, listWorkflowRunArtifacts);
       artifactQueries.push(query);
@@ -64,35 +80,56 @@ function fakeActions(frames: Run[][], artifacts: Artifact[] = [artifact()]) {
     },
   };
   return {
-    runQueries, artifactQueries, waits, logs,
+    runQueries,
+    artifactQueries,
+    waits,
+    logs,
     options: {
-      github, owner, repo, sha, timeoutMs: 100, intervalMs: 10,
+      github,
+      owner,
+      repo,
+      sha,
+      timeoutMs: 100,
+      intervalMs: 10,
       now: () => clock,
-      sleep: async (ms: number) => { assert.ok(ms > 0); waits.push(ms); clock += ms; },
+      sleep: async (ms: number) => {
+        assert.ok(ms > 0);
+        waits.push(ms);
+        clock += ms;
+      },
       log: (message: string) => logs.push(message),
     },
   };
 }
 
 test("release selects only the exact SHA main push from this repository", async () => {
-  const actions = fakeActions([[
-    run({ head_repository: { full_name: "AQWSDE321/OpenAPI-Studio" } }),
-    run({ id: 91, head_sha: otherSha, conclusion: "failure" }),
-    run({ id: 92, head_branch: "feature/release", conclusion: "failure" }),
-    run({ id: 93, event: "pull_request", conclusion: "failure" }),
-    run({ id: 94, head_repository: { full_name: "fork/openapi-studio" }, conclusion: "failure" }),
-    run({ id: 95, head_repository: null, conclusion: "failure" }),
-  ]], [artifact({ id: 71, name: `npm-package-${otherSha}-1` }), artifact({ id: 72 })]);
+  const actions = fakeActions(
+    [
+      [
+        run({ head_repository: { full_name: "AQWSDE321/OpenAPI-Studio" } }),
+        run({ id: 91, head_sha: otherSha, conclusion: "failure" }),
+        run({ id: 92, head_branch: "feature/release", conclusion: "failure" }),
+        run({ id: 93, event: "pull_request", conclusion: "failure" }),
+        run({ id: 94, head_repository: { full_name: "fork/openapi-studio" }, conclusion: "failure" }),
+        run({ id: 95, head_repository: null, conclusion: "failure" }),
+      ],
+    ],
+    [artifact({ id: 71, name: `npm-package-${otherSha}-1` }), artifact({ id: 72 })],
+  );
   assert.deepEqual(await waitForVerifiedPackage(actions.options), { runId: 10, artifactId: 72 });
-  assert.deepEqual(actions.runQueries, [{ owner, repo, workflow_id: "ci.yml", event: "push", branch: "main", head_sha: sha, per_page: 100 }]);
+  assert.deepEqual(actions.runQueries, [
+    { owner, repo, workflow_id: "ci.yml", event: "push", branch: "main", head_sha: sha, per_page: 100 },
+  ]);
   assert.deepEqual(actions.artifactQueries, [{ owner, repo, run_id: 10, per_page: 100 }]);
   assert.deepEqual(actions.waits, []);
 });
 
 test("simultaneous main and tag pushes wait for CI to appear and finish", async () => {
   const actions = fakeActions([
-    [], [run({ status: "queued", conclusion: null })],
-    [run({ status: "in_progress", conclusion: null })], [run()],
+    [],
+    [run({ status: "queued", conclusion: null })],
+    [run({ status: "in_progress", conclusion: null })],
+    [run()],
   ]);
   assert.deepEqual(await waitForVerifiedPackage(actions.options), { runId: 10, artifactId: 70 });
   assert.equal(actions.runQueries.length, 4);
@@ -119,10 +156,10 @@ test("waiting has a finite deadline and does not sleep beyond it", async () => {
 });
 
 test("a pending second CI attempt waits and selects only its new artifact", async () => {
-  const actions = fakeActions([
-    [run({ run_attempt: 2, status: "in_progress", conclusion: null })],
-    [run({ run_attempt: 2 })],
-  ], [artifact(), artifact({ id: 80, name: `npm-package-${sha}-2` })]);
+  const actions = fakeActions(
+    [[run({ run_attempt: 2, status: "in_progress", conclusion: null })], [run({ run_attempt: 2 })]],
+    [artifact(), artifact({ id: 80, name: `npm-package-${sha}-2` })],
+  );
   assert.deepEqual(await waitForVerifiedPackage(actions.options), { runId: 10, artifactId: 80 });
   assert.deepEqual(actions.waits, [10]);
   assert.equal(actions.artifactQueries.length, 1);
@@ -160,9 +197,15 @@ test("invalid release SHAs are rejected before any API request", async () => {
 
 const expectedPackage = { name: "openapi-studio", version: "0.1.4" };
 const requiredFiles = [
-  "README.md", "LICENSE", "dist/openapi-studio.standalone.js", "dist/openapi-studio.mermaid.js",
-  "dist/openapi-studio.standalone.LICENSES.txt", "dist/openapi-studio.mermaid.LICENSES.txt",
-  "dist/favicon.svg", "dist/favicon-32.png", "dist/apple-touch-icon.png",
+  "README.md",
+  "LICENSE",
+  "dist/openapi-studio.standalone.js",
+  "dist/openapi-studio.mermaid.js",
+  "dist/openapi-studio.standalone.LICENSES.txt",
+  "dist/openapi-studio.mermaid.LICENSES.txt",
+  "dist/favicon.svg",
+  "dist/favicon-32.png",
+  "dist/apple-touch-icon.png",
 ];
 function packedFixture(options: { manifest?: { name: string; version: string }; omit?: string; filename?: string } = {}) {
   const root = mkdtempSync(join(tmpdir(), "openapi-studio-packed-test-"));
@@ -188,8 +231,11 @@ function packedFixture(options: { manifest?: { name: string; version: string }; 
 
 test("a complete verified tarball is returned unchanged for publication", () => {
   const fixture = packedFixture();
-  try { assert.equal(verifyPackedPackage(fixture.directory, expectedPackage), fixture.tarball); }
-  finally { fixture.close(); }
+  try {
+    assert.equal(verifyPackedPackage(fixture.directory, expectedPackage), fixture.tarball);
+  } finally {
+    fixture.close();
+  }
 });
 
 test("the packed manifest must match both release package name and version", () => {
@@ -198,8 +244,11 @@ test("the packed manifest must match both release package name and version", () 
     { name: "openapi-studio", version: "0.1.3" },
   ]) {
     const fixture = packedFixture({ manifest });
-    try { assert.throws(() => verifyPackedPackage(fixture.directory, expectedPackage), /name\/version does not match/); }
-    finally { fixture.close(); }
+    try {
+      assert.throws(() => verifyPackedPackage(fixture.directory, expectedPackage), /name\/version does not match/);
+    } finally {
+      fixture.close();
+    }
   }
 });
 
@@ -207,9 +256,13 @@ test("published bundles, licenses and icon files must all be present", () => {
   for (const omit of requiredFiles) {
     const fixture = packedFixture({ omit });
     try {
-      assert.throws(() => verifyPackedPackage(fixture.directory, expectedPackage), error =>
-        error instanceof Error && error.message === `Verified package is missing ${omit}`);
-    } finally { fixture.close(); }
+      assert.throws(
+        () => verifyPackedPackage(fixture.directory, expectedPackage),
+        error => error instanceof Error && error.message === `Verified package is missing ${omit}`,
+      );
+    } finally {
+      fixture.close();
+    }
   }
 });
 
@@ -218,10 +271,15 @@ test("multiple downloaded files or an unexpected tarball filename are rejected",
   try {
     writeFileSync(join(multiple.directory, "other-0.1.4.tgz"), "unexpected second tarball");
     assert.throws(() => verifyPackedPackage(multiple.directory, expectedPackage), /Expected exactly one verified package/);
-  } finally { multiple.close(); }
+  } finally {
+    multiple.close();
+  }
   const renamed = packedFixture({ filename: "openapi-studio-0.1.3.tgz" });
-  try { assert.throws(() => verifyPackedPackage(renamed.directory, expectedPackage), /Expected exactly one verified package/); }
-  finally { renamed.close(); }
+  try {
+    assert.throws(() => verifyPackedPackage(renamed.directory, expectedPackage), /Expected exactly one verified package/);
+  } finally {
+    renamed.close();
+  }
 });
 
 test("main CI builds and runs unit tests without E2E, while tag publishing consumes its verified package", () => {

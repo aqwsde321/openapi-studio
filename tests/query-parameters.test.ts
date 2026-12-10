@@ -13,7 +13,14 @@ const querySpec = JSON.stringify({
       get: {
         operationId: "getCustomers",
         parameters: [
-          { name: "pageable", in: "query", required: true, style: "deepObject", explode: true, schema: { type: "object", properties: { page: { type: "integer" }, size: { type: "integer" } } } },
+          {
+            name: "pageable",
+            in: "query",
+            required: true,
+            style: "deepObject",
+            explode: true,
+            schema: { type: "object", properties: { page: { type: "integer" }, size: { type: "integer" } } },
+          },
           { name: "tags", in: "query", schema: { type: "array", items: { type: "string" } } },
         ],
         responses: { "200": { description: "성공" } },
@@ -39,13 +46,15 @@ test("OpenAPI object and array query parameters keep their declared serializatio
       version: 1,
       id: "query-shapes",
       name: "객체 쿼리",
-      steps: [{
-        id: "customers",
-        name: "고객 목록",
-        server: "api",
-        api: { operationId: "getCustomers" },
-        request: { query: { pageable: { page: 2, size: 20 }, tags: ["active", "new"] } },
-      }],
+      steps: [
+        {
+          id: "customers",
+          name: "고객 목록",
+          server: "api",
+          api: { operationId: "getCustomers" },
+          request: { query: { pageable: { page: 2, size: 20 }, tags: ["active", "new"] } },
+        },
+      ],
     });
     const result = await new ApiRunner().run(scenario, {
       projectId: "query-project",

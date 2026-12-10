@@ -3,7 +3,13 @@ import { useCallback, useEffect, useState } from "react";
 const storageKey = "openapi-studio:api-globals-show-values";
 const changed = "openapi-studio:api-globals-show-values";
 
-const read = () => { try { return localStorage.getItem(storageKey) === "1"; } catch { return false; } };
+const read = () => {
+  try {
+    return localStorage.getItem(storageKey) === "1";
+  } catch {
+    return false;
+  }
+};
 // The current choice for this window, so it still toggles (for this session) when storage is unavailable.
 let current: boolean | null = null;
 
@@ -20,7 +26,11 @@ export function useGlobalValuesVisible(): [boolean, () => void] {
   }, []);
   const toggle = useCallback(() => {
     current = !(current ?? read());
-    try { localStorage.setItem(storageKey, current ? "1" : "0"); } catch { /* Kept for this session only. */ }
+    try {
+      localStorage.setItem(storageKey, current ? "1" : "0");
+    } catch {
+      /* Kept for this session only. */
+    }
     window.dispatchEvent(new Event(changed));
   }, []);
   return [visible, toggle];

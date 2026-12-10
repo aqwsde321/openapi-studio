@@ -5,7 +5,7 @@ test("dotenv paste merges string variables, rejects invalid input and persists a
   await page.getByRole("button", { name: "{ } 전역변수", exact: true }).click();
   let dialog = page.getByRole("dialog", { name: /전역변수/ });
   await dialog.getByRole("button", { name: ".env 붙여넣기", exact: true }).click();
-  await dialog.getByRole("textbox", { name: ".env 내용", exact: true }).fill('keep=retained\nuserId=123');
+  await dialog.getByRole("textbox", { name: ".env 내용", exact: true }).fill("keep=retained\nuserId=123");
   await dialog.getByRole("button", { name: "일괄 저장", exact: true }).click();
   await expect(dialog.getByRole("status")).toHaveText("2개 변수를 저장했습니다.");
   await dialog.getByRole("button", { name: ".env 붙여넣기", exact: true }).click();

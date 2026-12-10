@@ -21,7 +21,10 @@ for (const width of [1440, 829, 390]) {
 
 test("Swagger authentication and individual API execution remain available", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Authorize/ }).first().click();
+  await page
+    .getByRole("button", { name: /Authorize/ })
+    .first()
+    .click();
   const auth = page.getByRole("dialog", { name: "API 요청 인증" });
   await auth.getByLabel("새 API 인증 토큰").fill("demo-access-token");
   await auth.getByRole("button", { name: "저장 후 연결" }).click();
@@ -37,7 +40,8 @@ test("Swagger authentication and individual API execution remain available", asy
 
 test("Swagger multi-group operation links survive reload", async ({ page }) => {
   await page.route("**/demo/openapi.json", async route => {
-    const response = await route.fetch(); const spec = await response.json();
+    const response = await route.fetch();
+    const spec = await response.json();
     spec.paths["/auth/login"].post.tags = ["인증", "공통"];
     await route.fulfill({ json: spec });
   });

@@ -10,9 +10,22 @@ import { submitMethods, createSwaggerPlugin } from "./swagger-plugin";
 
 const StableSwaggerUI = memo(SwaggerUI);
 
-export function ApiDocumentation({ catalog, scope, bridge, baseUrl, busy, onBusy, onRunAction }: {
-  catalog: ApiCatalog | null; scope: ApiScope; bridge: ApiTestingBridge; baseUrl: string; busy: boolean;
-  onBusy: (value: boolean) => void; onRunAction: OnRunAction;
+export function ApiDocumentation({
+  catalog,
+  scope,
+  bridge,
+  baseUrl,
+  busy,
+  onBusy,
+  onRunAction,
+}: {
+  catalog: ApiCatalog | null;
+  scope: ApiScope;
+  bridge: ApiTestingBridge;
+  baseUrl: string;
+  busy: boolean;
+  onBusy: (value: boolean) => void;
+  onRunAction: OnRunAction;
 }) {
   const catalogRef = useRef(catalog);
   const baseUrlRef = useRef(baseUrl);
@@ -30,8 +43,15 @@ export function ApiDocumentation({ catalog, scope, bridge, baseUrl, busy, onBusy
   useEffect(() => {
     docInputsRef.current = {};
     let live = true;
-    void Promise.resolve().then(() => bridge.getDocInputs(scope)).then(inputs => { if (live) docInputsRef.current = inputs; }).catch(() => undefined);
-    return () => { live = false; };
+    void Promise.resolve()
+      .then(() => bridge.getDocInputs(scope))
+      .then(inputs => {
+        if (live) docInputsRef.current = inputs;
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
   }, [bridge, scope.projectId, scope.environmentId, scope.serverId]);
 
   const publishSelection = (selection: Selection | null) => {
@@ -49,16 +69,36 @@ export function ApiDocumentation({ catalog, scope, bridge, baseUrl, busy, onBusy
       },
     });
   };
-  const plugin = useMemo(() => createSwaggerPlugin({ catalogRef, baseUrlRef, bridgeRef, scopeRef, systemRef, selectedRef, busyRef, publishSelection, setBusy: onBusy, docInputsRef }), []);
+  const plugin = useMemo(
+    () =>
+      createSwaggerPlugin({
+        catalogRef,
+        baseUrlRef,
+        bridgeRef,
+        scopeRef,
+        systemRef,
+        selectedRef,
+        busyRef,
+        publishSelection,
+        setBusy: onBusy,
+        docInputsRef,
+      }),
+    [],
+  );
   const plugins = useMemo(() => [plugin], [plugin]);
-  const onComplete = useMemo(() => (value: unknown) => {
-    const system = systemRef.current = value as SwaggerSystem;
-    const current = catalogRef.current;
-    if (current && shouldExpandTags(current.operations.length))
-      withoutDeepLink(() => { for (const tag of tagNames(system, current)) system.layoutActions.show(["operations-tag", tag], true); });
-    applyDeepLink(systemRef.current, window.location.hash);
-  }, []);
-  const spec = useMemo(() => catalog ? buildSpec(catalog, baseUrl) : undefined, [baseUrl, catalog]);
+  const onComplete = useMemo(
+    () => (value: unknown) => {
+      const system = (systemRef.current = value as SwaggerSystem);
+      const current = catalogRef.current;
+      if (current && shouldExpandTags(current.operations.length))
+        withoutDeepLink(() => {
+          for (const tag of tagNames(system, current)) system.layoutActions.show(["operations-tag", tag], true);
+        });
+      applyDeepLink(systemRef.current, window.location.hash);
+    },
+    [],
+  );
+  const spec = useMemo(() => (catalog ? buildSpec(catalog, baseUrl) : undefined), [baseUrl, catalog]);
 
   useEffect(() => {
     const handleNavigation = () => applyDeepLink(systemRef.current, window.location.hash);
@@ -80,27 +120,36 @@ export function ApiDocumentation({ catalog, scope, bridge, baseUrl, busy, onBusy
     };
   }, [bridge, onBusy, onRunAction, scope.environmentId, scope.projectId, scope.serverId]);
 
-  return <section className="api-documentation api-swagger-ui" aria-label="API 문서 목록" onClick={handleSwaggerClick}>
-    <div className="api-swagger-renderer" data-scroll="light">
-      {catalog ? <StableSwaggerUI
-        key={`${scope.environmentId}:${scope.serverId}:${baseUrl}:${catalog.importedAt}`}
-        spec={spec}
-        plugins={plugins}
-        onComplete={onComplete}
-        // Docs start folded: every rendered operation re-computes on each keystroke in Try it out.
-        docExpansion="none"
-        // The URL hash is kept by swagger-deep-link (user clicks only); Swagger's own deep linking
-        // would also rewrite it whenever search or "expand all" opens tags.
-        deepLinking={false}
-        filter
-        displayRequestDuration
-        validatorUrl={null}
-        defaultModelsExpandDepth={-1}
-        defaultModelExpandDepth={1}
-        supportedSubmitMethods={submitMethods}
-        showExtensions={false}
-        showCommonExtensions={false}
-      /> : <div className="api-empty"><h2>API 명세를 가져오세요</h2><p>선택한 서버·환경에 API 명세가 없습니다.</p></div>}
-    </div>
-  </section>;
+  return (
+    <section className="api-documentation api-swagger-ui" aria-label="API 문서 목록" onClick={handleSwaggerClick}>
+      <div className="api-swagger-renderer" data-scroll="light">
+        {catalog ? (
+          <StableSwaggerUI
+            key={`${scope.environmentId}:${scope.serverId}:${baseUrl}:${catalog.importedAt}`}
+            spec={spec}
+            plugins={plugins}
+            onComplete={onComplete}
+            // Docs start folded: every rendered operation re-computes on each keystroke in Try it out.
+            docExpansion="none"
+            // The URL hash is kept by swagger-deep-link (user clicks only); Swagger's own deep linking
+            // would also rewrite it whenever search or "expand all" opens tags.
+            deepLinking={false}
+            filter
+            displayRequestDuration
+            validatorUrl={null}
+            defaultModelsExpandDepth={-1}
+            defaultModelExpandDepth={1}
+            supportedSubmitMethods={submitMethods}
+            showExtensions={false}
+            showCommonExtensions={false}
+          />
+        ) : (
+          <div className="api-empty">
+            <h2>API 명세를 가져오세요</h2>
+            <p>선택한 서버·환경에 API 명세가 없습니다.</p>
+          </div>
+        )}
+      </div>
+    </section>
+  );
 }

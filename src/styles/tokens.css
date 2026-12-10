@@ -1,10 +1,8 @@
 .openapi-studio {
   /* ---- font / family ---- */
-  --ck-font-display:  Verdana, "Apple SD Gothic Neo", sans-serif;
-  --ck-font-ui:
-    "Helvetica Neue", Helvetica, "Apple SD Gothic Neo", "Malgun Gothic",
-    sans-serif;
-  --ck-font-mono:  ui-monospace, monospace;
+  --ck-font-display: Verdana, "Apple SD Gothic Neo", sans-serif;
+  --ck-font-ui: "Helvetica Neue", Helvetica, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --ck-font-mono: ui-monospace, monospace;
 
   /* ---- color / surface · hairline ---- */
   --ck-color-canvas: #ffffff;

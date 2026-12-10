@@ -1,6 +1,8 @@
 /** Keep the host page's declared icons; otherwise use assets beside the standalone script. */
 export function installFavicon(scriptUrl: string): () => void {
-  const existing = document.querySelector('link[rel~="icon" i], link[rel~="apple-touch-icon" i], link[rel~="apple-touch-icon-precomposed" i], link[rel~="mask-icon" i]');
+  const existing = document.querySelector(
+    'link[rel~="icon" i], link[rel~="apple-touch-icon" i], link[rel~="apple-touch-icon-precomposed" i], link[rel~="mask-icon" i]',
+  );
   if (!scriptUrl || existing) return () => {};
   const source = new URL(scriptUrl);
   if (source.protocol !== "http:" && source.protocol !== "https:") return () => {};
@@ -14,5 +16,8 @@ export function installFavicon(scriptUrl: string): () => void {
   touchIcon.href = new URL("apple-touch-icon.png", source).href;
   touchIcon.dataset.openapiStudio = "favicon";
   document.head.append(favicon, touchIcon);
-  return () => { favicon.remove(); touchIcon.remove(); };
+  return () => {
+    favicon.remove();
+    touchIcon.remove();
+  };
 }

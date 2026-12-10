@@ -4,7 +4,19 @@ import { responseFields } from "../src/ui/entities/api-testing/lib/response-fiel
 
 test("response selection shows one DTO array item with first-item pointers", () => {
   const responses = { "200": { content: { "application/json": { schema: { $ref: "#/components/schemas/Result" } } } } };
-  const spec = { components: { schemas: { Result: { type: "object", properties: { "a/b~c": { type: "string" }, data: { type: "array", items: { type: "object", properties: { id: { type: "integer" } } } } } } } } };
+  const spec = {
+    components: {
+      schemas: {
+        Result: {
+          type: "object",
+          properties: {
+            "a/b~c": { type: "string" },
+            data: { type: "array", items: { type: "object", properties: { id: { type: "integer" } } } },
+          },
+        },
+      },
+    },
+  };
   const fields = responseFields(responses, spec);
   assert.ok(fields.some(f => f.pointer === "/a~1b~0c"));
   assert.ok(fields.some(f => f.pointer === "/data" && f.type === "array"));

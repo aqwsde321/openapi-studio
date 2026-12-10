@@ -9,10 +9,19 @@ const maxPayload = 2_000;
 /** Credentials never leave the screen in a copied report: auth/cookie headers and secret-looking body fields. */
 function maskJson(value: Json | undefined): Json | undefined {
   if (Array.isArray(value)) return value.map(item => maskJson(item) as Json);
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, isSecretInput({ name: key }) || /^(access|refresh)?_?token$/i.test(key) ? masked : maskJson(item)])) as Json;
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        isSecretInput({ name: key }) || /^(access|refresh)?_?token$/i.test(key) ? masked : maskJson(item),
+      ]),
+    ) as Json;
   return value;
 }
-const maskHeaders = (headers: Record<string, string> = {}) => Object.fromEntries(Object.entries(headers).map(([key, value]) => [key, /^(authorization|cookie|set-cookie|x-api-key)$/i.test(key) ? masked : value]));
+const maskHeaders = (headers: Record<string, string> = {}) =>
+  Object.fromEntries(
+    Object.entries(headers).map(([key, value]) => [key, /^(authorization|cookie|set-cookie|x-api-key)$/i.test(key) ? masked : value]),
+  );
 const show = (value: Json | undefined) => {
   const text = JSON.stringify(maskJson(value), null, 2) ?? "(없음)";
   return text.length > maxPayload ? `${text.slice(0, maxPayload)}\n… (${text.length - maxPayload}자 생략)` : text;
@@ -26,7 +35,9 @@ export function failureReport(scenario: Scenario, result: ApiScenarioResult): st
   const step = result.steps[failedIndex];
   const defined = scenario.steps.find(candidate => candidate.id === step.id);
   const lines = [`시나리오 "${scenario.name}" 실행이 ${failedIndex + 1}단계에서 실패했습니다.`, ""];
-  result.steps.slice(0, failedIndex).forEach((done, index) => lines.push(`${index + 1}단계 · ${done.name} → ${done.httpStatus ? `HTTP ${done.httpStatus}` : done.status}`));
+  result.steps
+    .slice(0, failedIndex)
+    .forEach((done, index) => lines.push(`${index + 1}단계 · ${done.name} → ${done.httpStatus ? `HTTP ${done.httpStatus}` : done.status}`));
   lines.push(`${failedIndex + 1}단계 · ${step.name} → 실패${step.httpStatus ? ` (HTTP ${step.httpStatus})` : ""}`, "");
   if (step.error) lines.push(`오류: ${step.error}`, "");
   const failedChecks = (step.checks ?? []).filter(check => !check.passed);
@@ -38,7 +49,13 @@ export function failureReport(scenario: Scenario, result: ApiScenarioResult): st
     }
     lines.push("");
   }
-  if (step.request) lines.push(`요청: ${step.request.method.toUpperCase()} ${step.request.url}`, `헤더: ${JSON.stringify(maskHeaders(step.request.headers))}`, `본문: ${show(step.request.body)}`, "");
+  if (step.request)
+    lines.push(
+      `요청: ${step.request.method.toUpperCase()} ${step.request.url}`,
+      `헤더: ${JSON.stringify(maskHeaders(step.request.headers))}`,
+      `본문: ${show(step.request.body)}`,
+      "",
+    );
   lines.push(`응답: ${step.httpStatus ? `HTTP ${step.httpStatus}` : "없음"}`, `본문: ${show(step.body)}`);
   return lines.join("\n");
 }

@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initProject } from "../src/cli/init";
 
-const assets = { guide: "# 가이드\n", skill: "---\nname: s\n---\n폴더 {{SCENARIO_DIR}} 가이드 {{GUIDE}}\n", instructions: "시나리오는 {{SCENARIO_DIR}}, 규칙은 {{GUIDE}}.\n", index: '{ "version": 1, "scenarios": [] }\n' };
+const assets = {
+  guide: "# 가이드\n",
+  skill: "---\nname: s\n---\n폴더 {{SCENARIO_DIR}} 가이드 {{GUIDE}}\n",
+  instructions: "시나리오는 {{SCENARIO_DIR}}, 규칙은 {{GUIDE}}.\n",
+  index: '{ "version": 1, "scenarios": [] }\n',
+};
 const root = () => mkdtempSync(join(tmpdir(), "init-"));
 const read = (dir: string, file: string) => readFileSync(join(dir, file), "utf8");
 const options = { scenarioDir: "src/main/resources/static/api-scenarios", assets };
@@ -15,7 +20,10 @@ test("a fresh project gets the list, guide, skill and agent instructions", async
   const result = await initProject(dir, options);
   assert.equal(read(dir, "src/main/resources/static/api-scenarios/index.json"), assets.index);
   assert.equal(read(dir, "docs/api-scenarios.md"), assets.guide);
-  assert.equal(read(dir, ".claude/skills/openapi-studio-scenarios/SKILL.md"), "---\nname: s\n---\n폴더 src/main/resources/static/api-scenarios 가이드 docs/api-scenarios.md\n");
+  assert.equal(
+    read(dir, ".claude/skills/openapi-studio-scenarios/SKILL.md"),
+    "---\nname: s\n---\n폴더 src/main/resources/static/api-scenarios 가이드 docs/api-scenarios.md\n",
+  );
   assert.match(read(dir, "AGENTS.md"), /시나리오는 src\/main\/resources\/static\/api-scenarios, 규칙은 docs\/api-scenarios\.md/);
   assert.ok(result.created.length >= 4);
 });

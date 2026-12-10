@@ -1,6 +1,7 @@
 import type { Json } from "../../../../core/shared/scenario";
 
-export const objectValue = (value: unknown): Record<string, any> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, any> : {};
+export const objectValue = (value: unknown): Record<string, any> =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, any>) : {};
 type ResponseField = { pointer: string; type: string; status: string };
 const fieldCache = new WeakMap<object, WeakMap<object, ResponseField[]>>();
 const noSpec = {};
@@ -23,19 +24,27 @@ export function responseFields(responses: Json, spec?: Json) {
         if (typeof ref !== "string" || !ref.startsWith("#/") || seen.has(ref)) return;
         seen.add(ref);
         let resolved: unknown = spec;
-        for (const key of ref.slice(2).split("/").map((part: string) => part.replace(/~1/g, "/").replace(/~0/g, "~"))) resolved = Object.hasOwn(objectValue(resolved), key) ? objectValue(resolved)[key] : undefined;
+        for (const key of ref
+          .slice(2)
+          .split("/")
+          .map((part: string) => part.replace(/~1/g, "/").replace(/~0/g, "~")))
+          resolved = Object.hasOwn(objectValue(resolved), key) ? objectValue(resolved)[key] : undefined;
         if (!resolved) return;
         node = objectValue(resolved);
       }
       result.push({ pointer, type: node.type ?? (node.properties ? "object" : node.items ? "array" : "unknown"), status });
-      for (const [key, child] of Object.entries(objectValue(node.properties))) visit(child, `${pointer}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`, depth + 1);
+      for (const [key, child] of Object.entries(objectValue(node.properties)))
+        visit(child, `${pointer}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`, depth + 1);
       if (node.items) visit(node.items, `${pointer}/0`, depth + 1);
     };
     if (schema) visit(schema, "", 0);
   }
   if (cacheKey) {
     let bySpec = fieldCache.get(cacheKey);
-    if (!bySpec) { bySpec = new WeakMap(); fieldCache.set(cacheKey, bySpec); }
+    if (!bySpec) {
+      bySpec = new WeakMap();
+      fieldCache.set(cacheKey, bySpec);
+    }
     bySpec.set(specKey, result);
   }
   return result;

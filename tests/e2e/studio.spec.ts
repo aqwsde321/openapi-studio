@@ -7,25 +7,34 @@ const iconAssets = "https://studio-assets.example.test/npm/openapi-studio@9.8.7/
 async function openFaviconPage(page: Page, icons = "") {
   await page.route(`${iconAssets}**`, route => {
     const file = new URL(route.request().url()).pathname.split("/").at(-1)!;
-    const contentType = file.endsWith(".js") ? "application/javascript; charset=utf-8" : file.endsWith(".svg") ? "image/svg+xml" : "image/png";
+    const contentType = file.endsWith(".js")
+      ? "application/javascript; charset=utf-8"
+      : file.endsWith(".svg")
+        ? "image/svg+xml"
+        : "image/png";
     return route.fulfill({ contentType, body: readFileSync(new URL(`../../dist/${file}`, import.meta.url)) });
   });
-  await page.route("**/favicon-test.html", route => route.fulfill({
-    contentType: "text/html",
-    body: `<!doctype html><html><head><meta charset="UTF-8">${icons}</head><body>
+  await page.route("**/favicon-test.html", route =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><html><head><meta charset="UTF-8">${icons}</head><body>
       <openapi-studio spec-url="/demo/openapi.json"></openapi-studio>
       <script src="${iconAssets}openapi-studio.standalone.js"></script>
     </body></html>`,
-  }));
+    }),
+  );
   await page.goto("/favicon-test.html");
 }
 const projectSources = new WeakMap<Page, string[]>();
 async function loadScenarioFromFiles(page: Page, source: string) {
   let sources = projectSources.get(page);
   if (!sources) {
-    sources = []; projectSources.set(page, sources);
+    sources = [];
+    projectSources.set(page, sources);
     const registered = sources;
-    await page.route("**/demo/api-scenarios/index.json", route => route.fulfill({ json: { version: 1, scenarios: registered.map((_, i) => ({ file: `test-${i}.yaml` })) } }));
+    await page.route("**/demo/api-scenarios/index.json", route =>
+      route.fulfill({ json: { version: 1, scenarios: registered.map((_, i) => ({ file: `test-${i}.yaml` })) } }),
+    );
     await page.route("**/demo/api-scenarios/test-*.yaml", route => {
       const index = Number(new URL(route.request().url()).pathname.match(/test-(\d+)\.yaml$/)![1]);
       return route.fulfill({ contentType: "application/yaml", body: registered[index] });
@@ -45,23 +54,32 @@ async function downloadedYaml(page: Page) {
   const downloaded = page.waitForEvent("download");
   await page.getByRole("article").getByRole("button", { name: "YAML 내보내기", exact: true }).click();
   const download = await downloaded;
-  const stream = await download.createReadStream(); const chunks: Buffer[] = [];
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
   for await (const chunk of stream!) chunks.push(chunk);
   return { filename: download.suggestedFilename(), text: Buffer.concat(chunks).toString("utf8") };
 }
 test("standalone script loads with contained styles and no Node RPC", async ({ page }) => {
-  const calls: string[] = []; page.on("request", request => calls.push(request.url()));
-  const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
+  const calls: string[] = [];
+  page.on("request", request => calls.push(request.url()));
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
   await page.goto("/standalone.html");
   await expect(page.getByRole("heading", { name: "Demo Backend API 1.0.0", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Authorize/ }).first()).toBeVisible();
-  await page.evaluate(() => { const button = document.createElement("button"); button.id = "host-test"; button.textContent = "host"; document.body.prepend(button); });
+  await page.evaluate(() => {
+    const button = document.createElement("button");
+    button.id = "host-test";
+    button.textContent = "host";
+    document.body.prepend(button);
+  });
   expect(await page.locator("#host-test").evaluate(el => getComputedStyle(el).borderRadius)).not.toBe("4px");
   expect(calls.some(url => url.includes("__api-testing"))).toBe(false);
   expect(errors).toEqual([]);
 });
 test("<openapi-studio> tag mounts from attributes alone and unmounts on removal", async ({ page }) => {
-  const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
   await page.goto("/element.html");
   await expect(page.getByRole("heading", { name: "Demo Backend API 1.0.0", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "API 소개" }).click();
@@ -149,7 +167,8 @@ test("a failed Studio initialization does not add icons to the host page", async
   await expect(page.locator('head link[data-openapi-studio="favicon"]')).toHaveCount(0);
 });
 test("Mermaid is off by default and descriptions keep the diagram source as code", async ({ page }) => {
-  const calls: string[] = []; page.on("request", request => calls.push(request.url()));
+  const calls: string[] = [];
+  page.on("request", request => calls.push(request.url()));
   await page.goto("/standalone.html");
   await page.getByRole("button", { name: "API 소개" }).click();
   await expect(page.locator(".info code").filter({ hasText: "flowchart LR" })).toBeVisible();
@@ -157,8 +176,10 @@ test("Mermaid is off by default and descriptions keep the diagram source as code
   expect(calls.some(url => url.includes("openapi-studio.mermaid.js"))).toBe(false);
 });
 test("mermaid option loads the separate bundle on demand and renders the diagram", async ({ page }) => {
-  const calls: string[] = []; page.on("request", request => calls.push(request.url()));
-  const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
+  const calls: string[] = [];
+  page.on("request", request => calls.push(request.url()));
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
   await page.goto("/standalone.html?mermaid");
   await page.getByRole("button", { name: "API 소개" }).click();
   const trigger = page.getByRole("button", { name: "Mermaid 다이어그램 보기" });
@@ -184,28 +205,38 @@ test("search matches paths and descriptions and tags expand/collapse", async ({ 
   await expect(page.locator(".opblock")).toHaveCount(0);
 });
 test("YAML login → token → create → linked id → get runs and survives reload", async ({ page }) => {
-  await page.goto("/"); await loadScenarioFromFiles(page, yaml);
+  await page.goto("/");
+  await loadScenarioFromFiles(page, yaml);
   const row = page.getByRole("article", { name: "로그인 후 항목 생성·조회" });
   await row.getByRole("button", { name: "실행", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "로그인 후 항목 생성·조회 · 통과" })).toBeVisible();
   await expect(page.locator(".api-scn-step-list")).toContainText("HTTP 201");
-  await page.reload(); await page.getByRole("tab", { name: /시나리오/ }).click();
+  await page.reload();
+  await page.getByRole("tab", { name: /시나리오/ }).click();
   await selectScenario(page, "로그인 후 항목 생성·조회");
   await expect(row).toBeVisible();
   await page.getByRole("button", { name: /전역변수/ }).click();
   await expect(page.getByRole("dialog", { name: /전역변수/ })).toContainText("accessToken");
 });
 test("browser cookies support login and required cookie calls", async ({ page }) => {
-  await page.goto("/"); await loadScenarioFromFiles(page, "name: 쿠키 로그인\nserver: backend\nsteps:\n  - api: POST /auth/login\n  - api: GET /session\n    expect:\n      - { source: body, pointer: /authenticated, operator: equals, value: true }\n");
+  await page.goto("/");
+  await loadScenarioFromFiles(
+    page,
+    "name: 쿠키 로그인\nserver: backend\nsteps:\n  - api: POST /auth/login\n  - api: GET /session\n    expect:\n      - { source: body, pointer: /authenticated, operator: equals, value: true }\n",
+  );
   await page.getByRole("article", { name: "쿠키 로그인" }).getByRole("button", { name: "실행", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "쿠키 로그인 · 통과" })).toBeVisible();
 });
 test("run input pauses the next request and cancel stops subsequent calls", async ({ page }) => {
   await page.goto("/");
-  await loadScenarioFromFiles(page, "name: 입력 테스트\nserver: backend\nsteps:\n  - api: POST /auth/login\n    inputs: [{ name: verification, label: 확인값 }]\n    body: { code: '{{inputs.verification}}' }\n");
+  await loadScenarioFromFiles(
+    page,
+    "name: 입력 테스트\nserver: backend\nsteps:\n  - api: POST /auth/login\n    inputs: [{ name: verification, label: 확인값 }]\n    body: { code: '{{inputs.verification}}' }\n",
+  );
   await page.getByRole("article", { name: "입력 테스트" }).getByRole("button", { name: "실행", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "확인값" });
-  await expect(dialog).toBeVisible(); await dialog.getByLabel("확인값", { exact: true }).fill("1234");
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("확인값", { exact: true }).fill("1234");
   await dialog.getByRole("button", { name: "입력 완료 · 계속" }).click();
   await expect(page.getByRole("status").filter({ hasText: "입력 테스트 · 통과" })).toBeVisible();
   await page.getByRole("article", { name: "입력 테스트", exact: true }).getByRole("button", { name: "다시 실행", exact: true }).click();
@@ -216,35 +247,49 @@ test("run input pauses the next request and cancel stops subsequent calls", asyn
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("status").filter({ hasText: "입력 테스트 · 취소" })).toBeVisible();
   await loadScenarioFromFiles(page, "name: 중단 테스트\nserver: backend\nsteps:\n  - api: GET /slow\n  - api: POST /auth/login\n");
-  let loginCalls = 0; page.on("request", req => { if (req.url().endsWith("/auth/login")) loginCalls++; });
+  let loginCalls = 0;
+  page.on("request", req => {
+    if (req.url().endsWith("/auth/login")) loginCalls++;
+  });
   await page.getByRole("article", { name: "중단 테스트" }).getByRole("button", { name: "실행", exact: true }).click();
   await page.getByRole("button", { name: "실행 중단", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "중단 테스트 · 취소" })).toBeVisible();
   expect(loginCalls).toBe(0);
 });
 test("storage keys isolate independent embeds on the same backend", async ({ page }) => {
-  await page.goto("/"); await loadScenarioFromFiles(page, yaml);
-  await page.goto("/standalone.html"); await page.getByRole("tab", { name: /시나리오/ }).click();
+  await page.goto("/");
+  await loadScenarioFromFiles(page, yaml);
+  await page.goto("/standalone.html");
+  await page.getByRole("tab", { name: /시나리오/ }).click();
   await expect(page.getByText("연결된 시나리오가 없습니다.", { exact: true })).toBeVisible();
 });
 test("unavailable spec renders a clear error without initializing a workspace", async ({ page }) => {
   await page.route("**/demo/openapi.json", route => route.fulfill({ status: 503, body: "Unavailable" }));
-  await page.goto("/"); await expect(page.getByRole("alert")).toHaveText("명세를 불러오지 못했습니다 (HTTP 503)");
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toHaveText("명세를 불러오지 못했습니다 (HTTP 503)");
 });
 test("Authorize token drives individual Swagger calls and persists in the browser", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Authorize/ }).first().click();
+  await page
+    .getByRole("button", { name: /Authorize/ })
+    .first()
+    .click();
   const auth = page.getByRole("dialog", { name: "API 요청 인증" });
   await auth.getByLabel("새 API 인증 토큰").fill("demo-access-token");
   await auth.getByRole("button", { name: "저장 후 연결" }).click();
   await expect(auth).toContainText("연결됨");
   await auth.getByRole("button", { name: "인증 설정 닫기" }).click();
   await page.getByRole("textbox", { name: "API 문서 검색" }).fill("POST /items");
-  const item = page.locator(".opblock"); await item.locator(".opblock-summary-control").click();
+  const item = page.locator(".opblock");
+  await item.locator(".opblock-summary-control").click();
   await item.getByRole("button", { name: "Try it out", exact: true }).click();
   await item.getByRole("button", { name: "Execute", exact: true }).click();
   await expect(item.getByRole("region", { name: "API 응답", exact: true })).toContainText("201");
-  await page.reload(); await page.getByRole("button", { name: /Authorize/ }).first().click();
+  await page.reload();
+  await page
+    .getByRole("button", { name: /Authorize/ })
+    .first()
+    .click();
   await expect(page.getByRole("dialog", { name: "API 요청 인증" })).toContainText("연결됨 · accessToken");
 });
 test("scenario sidebar searches names, descriptions, and APIs and opens the selected flow", async ({ page }) => {
@@ -271,12 +316,18 @@ test("scenario sidebar searches names, descriptions, and APIs and opens the sele
   await expect(detail.locator(".api-scn-step-path code").filter({ hasText: /^\/items$/ })).toBeVisible();
   await expect(detail.locator(".api-scn-step-path code").filter({ hasText: /^\/items\/\{id\}$/ })).toBeVisible();
   await selectScenario(page, "세션 확인");
-  await expect(page.getByRole("article", { name: "세션 확인", exact: true }).locator(".api-scn-step-path code").filter({ hasText: /^\/session$/ })).toBeVisible();
+  await expect(
+    page
+      .getByRole("article", { name: "세션 확인", exact: true })
+      .locator(".api-scn-step-path code")
+      .filter({ hasText: /^\/session$/ }),
+  ).toBeVisible();
   await expect(page.getByRole("article", { name: "로그인 후 항목 생성·조회", exact: true })).toHaveCount(0);
 });
 
 test("recent run results stay attached to their scenario when switching the sidebar", async ({ page }) => {
-  await page.goto("/"); await loadScenarioFromFiles(page, yaml);
+  await page.goto("/");
+  await loadScenarioFromFiles(page, yaml);
   await page.getByRole("article", { name: "로그인 후 항목 생성·조회" }).getByRole("button", { name: "실행", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "로그인 후 항목 생성·조회 · 통과" })).toBeVisible();
   await loadScenarioFromFiles(page, "name: 별도 로그인\nserver: backend\nsteps:\n  - api: POST /auth/login\n");
@@ -296,7 +347,10 @@ test("recent run results stay attached to their scenario when switching the side
 
 test("saving a missing global refreshes selected scenario validation and enables execution", async ({ page }) => {
   await page.goto("/");
-  await loadScenarioFromFiles(page, "name: 전역변수 인증\nserver: backend\nsteps:\n  - api: POST /items\n    auth: globals.savedToken\n    body: { name: 변수로 생성 }\n");
+  await loadScenarioFromFiles(
+    page,
+    "name: 전역변수 인증\nserver: backend\nsteps:\n  - api: POST /items\n    auth: globals.savedToken\n    body: { name: 변수로 생성 }\n",
+  );
   const detail = page.getByRole("article", { name: "전역변수 인증", exact: true });
   await expect(detail.getByRole("button", { name: "실행", exact: true })).toBeDisabled();
   await expect(detail).toContainText("savedToken");

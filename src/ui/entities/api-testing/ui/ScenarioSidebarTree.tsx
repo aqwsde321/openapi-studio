@@ -52,34 +52,73 @@ function makeTree<T extends ScenarioSidebarEntry>(items: T[]): Folder<T> {
   return root;
 }
 
-export function ScenarioSidebarTree<T extends ScenarioSidebarEntry>({ items, selectedId, disabled = false, kind, expandAll = false, warnings, reasons, onSelect }: Props<T>) {
+export function ScenarioSidebarTree<T extends ScenarioSidebarEntry>({
+  items,
+  selectedId,
+  disabled = false,
+  kind,
+  expandAll = false,
+  warnings,
+  reasons,
+  onSelect,
+}: Props<T>) {
   const tree = useMemo(() => makeTree(items), [items]);
-  const renderRows = (folder: Folder<T>) => [...folder.items].sort((left, right) => left.name.localeCompare(right.name, "ko")).map(item =>
-    <button type="button" key={item.id} disabled={disabled} className={`api-sidebar-entry${selectedId === item.id ? " selected" : ""}${reasons?.has(item.id) ? " has-reason" : ""}`} onClick={() => onSelect(item)}>
-      <strong>{item.name}</strong>
-      {reasons?.has(item.id) && <small className="api-sidebar-entry-reason">검색 일치 · {reasons.get(item.id)}</small>}
-      {warnings?.has(item.id) && <span className="api-sidebar-warning" role="img" aria-label={warnings.get(item.id)} title={warnings.get(item.id)} />}
-      {item.draft && <span className="api-sidebar-entry-meta"><small className="api-sidebar-draft">초안</small></span>}
-    </button>);
+  const renderRows = (folder: Folder<T>) =>
+    [...folder.items]
+      .sort((left, right) => left.name.localeCompare(right.name, "ko"))
+      .map(item => (
+        <button
+          type="button"
+          key={item.id}
+          disabled={disabled}
+          className={`api-sidebar-entry${selectedId === item.id ? " selected" : ""}${reasons?.has(item.id) ? " has-reason" : ""}`}
+          onClick={() => onSelect(item)}
+        >
+          <strong>{item.name}</strong>
+          {reasons?.has(item.id) && <small className="api-sidebar-entry-reason">검색 일치 · {reasons.get(item.id)}</small>}
+          {warnings?.has(item.id) && (
+            <span className="api-sidebar-warning" role="img" aria-label={warnings.get(item.id)} title={warnings.get(item.id)} />
+          )}
+          {item.draft && (
+            <span className="api-sidebar-entry-meta">
+              <small className="api-sidebar-draft">초안</small>
+            </span>
+          )}
+        </button>
+      ));
   const renderFolder = (folder: Folder<T>, depth: number) => {
     const children = [...folder.children.values()].sort((left, right) => left.name.localeCompare(right.name, "ko"));
-    return <details className="api-sidebar-folder" key={folder.path} open={expandAll || depth === 0 || containsItem(folder, selectedId)}>
-      <summary>
-        <Icon name="expand_more" size={16} className="api-sidebar-chevron" /><span>{folder.name}</span><small>{countItems(folder)}</small>
-      </summary>
-      <div className="api-sidebar-folder-content">
-        {renderRows(folder)}
-        {children.map(child => <Fragment key={child.path}>{renderFolder(child, depth + 1)}</Fragment>)}
-      </div>
-    </details>;
+    return (
+      <details className="api-sidebar-folder" key={folder.path} open={expandAll || depth === 0 || containsItem(folder, selectedId)}>
+        <summary>
+          <Icon name="expand_more" size={16} className="api-sidebar-chevron" />
+          <span>{folder.name}</span>
+          <small>{countItems(folder)}</small>
+        </summary>
+        <div className="api-sidebar-folder-content">
+          {renderRows(folder)}
+          {children.map(child => (
+            <Fragment key={child.path}>{renderFolder(child, depth + 1)}</Fragment>
+          ))}
+        </div>
+      </details>
+    );
   };
 
-  const folders = [...tree.children.values()].sort((left, right) => left.name === "미분류" ? -1 : right.name === "미분류" ? 1 : left.name.localeCompare(right.name, "ko"));
-  return <div className={`api-sidebar-tree api-sidebar-tree-${kind}`}>
-    {/* Without any groups the lone "미분류" folder is just noise: list the items directly. */}
-    {folders.length === 1 && folders[0].name === "미분류" && !folders[0].children.size
-      ? <div className="api-sidebar-folder-content api-sidebar-flat">{renderRows(folders[0])}</div>
-      : folders.map(folder => renderFolder(folder, 0))}
-    {!items.length && <p className="api-sidebar-empty">{kind === "scenario" ? "조건에 맞는 시나리오가 없습니다." : "조건에 맞는 스위트가 없습니다."}</p>}
-  </div>;
+  const folders = [...tree.children.values()].sort((left, right) =>
+    left.name === "미분류" ? -1 : right.name === "미분류" ? 1 : left.name.localeCompare(right.name, "ko"),
+  );
+  return (
+    <div className={`api-sidebar-tree api-sidebar-tree-${kind}`}>
+      {/* Without any groups the lone "미분류" folder is just noise: list the items directly. */}
+      {folders.length === 1 && folders[0].name === "미분류" && !folders[0].children.size ? (
+        <div className="api-sidebar-folder-content api-sidebar-flat">{renderRows(folders[0])}</div>
+      ) : (
+        folders.map(folder => renderFolder(folder, 0))
+      )}
+      {!items.length && (
+        <p className="api-sidebar-empty">{kind === "scenario" ? "조건에 맞는 시나리오가 없습니다." : "조건에 맞는 스위트가 없습니다."}</p>
+      )}
+    </div>
+  );
 }

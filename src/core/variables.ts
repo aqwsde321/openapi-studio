@@ -41,8 +41,12 @@ export function atPointer(body: Json, pointer: string): Json | undefined {
 export class GlobalStore {
   private values = new Map<string, Variables>();
   private active = new Set<string>();
-  clear(project: string) { this.values.delete(this.key(project)); }
-  private key(project: string) { return JSON.stringify([project]); }
+  clear(project: string) {
+    this.values.delete(this.key(project));
+  }
+  private key(project: string) {
+    return JSON.stringify([project]);
+  }
   snapshot(project: string): Variables {
     return structuredClone(this.values.get(this.key(project)) ?? {});
   }
@@ -61,6 +65,8 @@ export class GlobalStore {
     const key = this.key(project);
     if (this.active.has(key)) throw new Error("같은 프로젝트에서 이미 실행 중입니다");
     this.active.add(key);
-    return () => { this.active.delete(key); };
+    return () => {
+      this.active.delete(key);
+    };
   }
 }

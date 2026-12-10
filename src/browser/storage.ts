@@ -12,7 +12,10 @@ const empty = (): StudioData => ({ version: 1, scenarios: [], globals: {}, docIn
 
 /** Each update reads and writes in one transaction, including checks for stale editors. */
 export class StudioStorage {
-  private constructor(private readonly db: IDBDatabase, readonly key: string) {}
+  private constructor(
+    private readonly db: IDBDatabase,
+    readonly key: string,
+  ) {}
   static async open(key: string, factory: IDBFactory = indexedDB): Promise<StudioStorage> {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = factory.open("openapi-studio", 1);
@@ -42,11 +45,16 @@ export class StudioStorage {
           const data: StudioData = request.result ?? empty();
           value = change(data);
           store.put(data, this.key);
-        } catch (error) { failure = error; tx.abort(); }
+        } catch (error) {
+          failure = error;
+          tx.abort();
+        }
       };
       tx.oncomplete = () => resolve(value);
       tx.onabort = tx.onerror = () => reject(failure ?? tx.error ?? new Error("브라우저 저장에 실패했습니다"));
     });
   }
-  close() { this.db.close(); }
+  close() {
+    this.db.close();
+  }
 }

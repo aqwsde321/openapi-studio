@@ -39,13 +39,15 @@ export async function init(options: StudioOptions): Promise<StudioHandle> {
 }
 
 async function mount(options: StudioOptions, lifetime?: ElementLifetime): Promise<StudioHandle> {
-  if (!options || typeof options.specUrl !== "string" || !options.specUrl.trim()) throw new Error("specUrl에 OpenAPI 명세 주소를 지정하세요");
+  if (!options || typeof options.specUrl !== "string" || !options.specUrl.trim())
+    throw new Error("specUrl에 OpenAPI 명세 주소를 지정하세요");
   if (mounted?.owner && !mounted.owner.isConnected) mounted.owner.release();
   if (mounted) throw new Error("한 페이지에는 하나의 OpenAPI Studio만 사용할 수 있습니다");
   const element = typeof options.element === "string" ? document.querySelector<HTMLElement>(options.element) : options.element;
   if (!(element instanceof HTMLElement)) throw new Error("OpenAPI Studio를 표시할 element를 찾을 수 없습니다");
   const specUrl = new URL(options.specUrl, window.location.href);
-  if (!["http:", "https:"].includes(specUrl.protocol) || specUrl.username || specUrl.password) throw new Error("명세 주소는 HTTP(S) 주소여야 합니다");
+  if (!["http:", "https:"].includes(specUrl.protocol) || specUrl.username || specUrl.password)
+    throw new Error("명세 주소는 HTTP(S) 주소여야 합니다");
   const diagrams = mermaidSource(options.mermaid);
   const controller = new AbortController();
   configureMermaid(diagrams);
@@ -73,8 +75,12 @@ async function mount(options: StudioOptions, lifetime?: ElementLifetime): Promis
   mounted = { owner: lifetime?.owner };
   lifetime?.signal.addEventListener("abort", destroy);
   try {
-    const response = await fetchSpec(specUrl.href, options.credentials ?? "same-origin",
-      request => requestSpecAccount(element, request, controller.signal), controller.signal);
+    const response = await fetchSpec(
+      specUrl.href,
+      options.credentials ?? "same-origin",
+      request => requestSpecAccount(element, request, controller.signal),
+      controller.signal,
+    );
     const catalog = readOpenApi(await response.text());
     controller.signal.throwIfAborted();
     const config = resolveConfiguration({ ...options, specUrl: response.url || specUrl.href }, catalog, window.location.href);
@@ -91,14 +97,16 @@ async function mount(options: StudioOptions, lifetime?: ElementLifetime): Promis
   } catch (error) {
     controller.signal.throwIfAborted();
     destroy();
-    const alert = document.createElement("p"); alert.setAttribute("role", "alert");
+    const alert = document.createElement("p");
+    alert.setAttribute("role", "alert");
     alert.textContent = error instanceof Error ? error.message : "OpenAPI Studio를 시작하지 못했습니다";
     element.replaceChildren(alert);
     throw error;
   }
 }
 
-const mermaidAttribute = (value: string | null): StudioOptions["mermaid"] => value === null || value === "false" ? false : value === "" || value === "true" ? true : value;
+const mermaidAttribute = (value: string | null): StudioOptions["mermaid"] =>
+  value === null || value === "false" ? false : value === "" || value === "true" ? true : value;
 
 /** Declarative form: <openapi-studio spec-url="/v3/api-docs"></openapi-studio> mounts on insertion and unmounts on removal. */
 class OpenApiStudioElement extends HTMLElement {
@@ -108,15 +116,22 @@ class OpenApiStudioElement extends HTMLElement {
   }
   private mountIfConnected() {
     if (!this.isConnected || this.lifetime) return;
-    const lifetime = this.lifetime = new AbortController();
+    const lifetime = (this.lifetime = new AbortController());
     const attribute = (name: string) => this.getAttribute(name) ?? undefined;
-    void mount({
-      element: this, specUrl: attribute("spec-url") ?? "",
-      scenariosUrl: attribute("scenarios-url"),
-      storageKey: attribute("storage-key"), baseUrl: attribute("base-url"),
-      credentials: attribute("credentials") as RequestCredentials | undefined,
-      mermaid: mermaidAttribute(this.getAttribute("mermaid")),
-    }, { owner: this, signal: lifetime.signal }).catch(error => { if (!lifetime.signal.aborted) console.error(error); });
+    void mount(
+      {
+        element: this,
+        specUrl: attribute("spec-url") ?? "",
+        scenariosUrl: attribute("scenarios-url"),
+        storageKey: attribute("storage-key"),
+        baseUrl: attribute("base-url"),
+        credentials: attribute("credentials") as RequestCredentials | undefined,
+        mermaid: mermaidAttribute(this.getAttribute("mermaid")),
+      },
+      { owner: this, signal: lifetime.signal },
+    ).catch(error => {
+      if (!lifetime.signal.aborted) console.error(error);
+    });
   }
   release() {
     this.lifetime?.abort();

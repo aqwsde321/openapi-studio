@@ -11,7 +11,11 @@ const catalog = readOpenApi(readFileSync(new URL("../demo/openapi.json", import.
 function workspace(globals: Record<string, Json> = {}) {
   const data: StudioData = { version: 1, scenarios: [], globals, docInputs: {}, requestAuth: null };
   const config = resolveConfiguration({ element: "#app", specUrl: "/demo/openapi.json" }, catalog, "https://backend.test/ui");
-  return new BrowserWorkspace(config, catalog, { read: async () => structuredClone(data), update: async change => change(data), close() {} });
+  return new BrowserWorkspace(config, catalog, {
+    read: async () => structuredClone(data),
+    update: async change => change(data),
+    close() {},
+  });
 }
 const missing = (issues: string[] | undefined) => (issues ?? []).map(issue => /'([A-Za-z0-9_]+)'/.exec(issue)?.[1]).sort();
 
@@ -33,8 +37,20 @@ steps:
       - { kind: text, name: description, value: "{{globals.uploadNote}}" }
 `);
   assert.deepEqual(issues, []);
-  assert.deepEqual(missing(executionIssues), ["expectedName", "expectedTrace", "itemId", "itemName", "nestedTag", "search", "traceId", "uploadNote"]);
-  assert.match(executionIssues!.find(issue => issue.includes("uploadNote"))!, /^3단계/);
+  assert.deepEqual(missing(executionIssues), [
+    "expectedName",
+    "expectedTrace",
+    "itemId",
+    "itemName",
+    "nestedTag",
+    "search",
+    "traceId",
+    "uploadNote",
+  ]);
+  assert.match(
+    executionIssues!.find(issue => issue.includes("uploadNote"))!,
+    /^3단계/,
+  );
 });
 
 test("a global counts only after an earlier step has extracted it", async () => {
@@ -59,7 +75,10 @@ steps:
   - api: GET /session
     headers: { A: "{{globals.filled}}", B: "{{globals.empty}}", C: "{{globals.nothing}}" }
 `;
-  assert.deepEqual(missing((await workspace({ filled: "x", empty: "", nothing: null }).preview(yaml)).executionIssues), ["empty", "nothing"]);
+  assert.deepEqual(missing((await workspace({ filled: "x", empty: "", nothing: null }).preview(yaml)).executionIssues), [
+    "empty",
+    "nothing",
+  ]);
 });
 
 test("a step whose API is missing from the spec still counts for the globals around it", async () => {

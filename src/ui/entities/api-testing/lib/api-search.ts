@@ -30,13 +30,29 @@ export function parseApiSearch(phrase: string, baseUrl: string): ApiSearch {
   const target = method ? trimmed.slice(method.length).trim() : trimmed;
   if (/\s/.test(target) || !/^(https?:\/\/|\/)/i.test(target)) return { terms };
   let pathname = target;
-  try { pathname = new URL(target, "http://placeholder").pathname; } catch { return { terms }; }
+  try {
+    pathname = new URL(target, "http://placeholder").pathname;
+  } catch {
+    return { terms };
+  }
   // Drop the environment's base path (e.g. a gateway prefix) so the rest lines up with the spec.
   try {
     const base = new URL(baseUrl).pathname.replace(/\/$/, "");
     if (base && (pathname === base || pathname.startsWith(`${base}/`))) pathname = pathname.slice(base.length) || "/";
-  } catch { /* No usable base URL: match the path as given. */ }
-  const segments = pathname.replace(/\/+$/, "").split("/").slice(1).map(segment => { try { return decodeURIComponent(segment); } catch { return segment; } });
+  } catch {
+    /* No usable base URL: match the path as given. */
+  }
+  const segments = pathname
+    .replace(/\/+$/, "")
+    .split("/")
+    .slice(1)
+    .map(segment => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    });
   return { terms, request: { ...(method ? { method: method.toUpperCase() } : {}), segments } };
 }
 
@@ -52,8 +68,18 @@ const requestFits = (operation: SearchableOperation, request: NonNullable<ApiSea
 export function matchesApiSearch(operation: SearchableOperation, search: ApiSearch): boolean {
   if (!search.terms.length) return true;
   if (search.request && requestFits(operation, search.request)) return true;
-  const haystack = [operation.method, operation.path, operation.tag, operation.summary, operation.description, ...operation.parameters, ...operation.bodyFields]
-    .filter((value): value is string => typeof value === "string").join("\n").toLocaleLowerCase();
+  const haystack = [
+    operation.method,
+    operation.path,
+    operation.tag,
+    operation.summary,
+    operation.description,
+    ...operation.parameters,
+    ...operation.bodyFields,
+  ]
+    .filter((value): value is string => typeof value === "string")
+    .join("\n")
+    .toLocaleLowerCase();
   return search.terms.every(term => haystack.includes(term));
 }
 
@@ -62,14 +88,22 @@ export function matchesApiSearch(operation: SearchableOperation, search: ApiSear
  * URL filled in, words only the (folded) description has, and parameter / body field names the words hit
  * (path variables are visible, so left out).
  */
-export type ApiSearchReason = { variables: Array<[name: string, value: string]>; description?: true; parameters: string[]; bodyFields: string[] };
+export type ApiSearchReason = {
+  variables: Array<[name: string, value: string]>;
+  description?: true;
+  parameters: string[];
+  bodyFields: string[];
+};
 
 export function explainApiSearch(operation: SearchableOperation, search: ApiSearch): ApiSearchReason | null {
   if (!search.terms.length) return null;
   if (search.request && requestFits(operation, search.request)) {
     const segments = search.request.segments;
-    const variables = operation.path.replace(/\/+$/, "").split("/").slice(1)
-      .flatMap((part, index): Array<[string, string]> => /^\{[^}]+\}$/.test(part) ? [[part.slice(1, -1), segments[index] ?? ""]] : []);
+    const variables = operation.path
+      .replace(/\/+$/, "")
+      .split("/")
+      .slice(1)
+      .flatMap((part, index): Array<[string, string]> => (/^\{[^}]+\}$/.test(part) ? [[part.slice(1, -1), segments[index] ?? ""]] : []));
     return { variables, parameters: [], bodyFields: [] };
   }
   const hit = (name: string) => search.terms.some(term => name.toLocaleLowerCase().includes(term));
@@ -78,11 +112,13 @@ export function explainApiSearch(operation: SearchableOperation, search: ApiSear
   const listed = [operation.method, operation.path, operation.tag, operation.summary ?? ""].join("\n").toLocaleLowerCase();
   const folded = (operation.description ?? "").toLocaleLowerCase();
   const description = search.terms.some(term => !listed.includes(term) && folded.includes(term));
-  return description || parameters.length || bodyFields.length ? { variables: [], ...(description ? { description: true as const } : {}), parameters, bodyFields } : null;
+  return description || parameters.length || bodyFields.length
+    ? { variables: [], ...(description ? { description: true as const } : {}), parameters, bodyFields }
+    : null;
 }
 
 /** The words worth marking in the visible text (a pasted URL is matched structurally instead). */
-export const highlightTerms = (search: ApiSearch) => search.request ? [] : search.terms;
+export const highlightTerms = (search: ApiSearch) => (search.request ? [] : search.terms);
 
 /**
  * The same search for a short API list that shows method, path, title and tag only (AI API picker,
@@ -91,5 +127,8 @@ export const highlightTerms = (search: ApiSearch) => search.request ? [] : searc
 export function searchesVisibleList(phrase: string, baseUrl = "") {
   const search = parseApiSearch(phrase, baseUrl);
   return (operation: { method: string; path: string; summary?: string }, tag: string) =>
-    matchesApiSearch({ method: operation.method, path: operation.path, tag, summary: operation.summary, parameters: [], bodyFields: [] }, search);
+    matchesApiSearch(
+      { method: operation.method, path: operation.path, tag, summary: operation.summary, parameters: [], bodyFields: [] },
+      search,
+    );
 }

@@ -22,7 +22,10 @@ export function groupMissingGlobals(issues: string[]): { globals: Array<{ name: 
   const others: string[] = [];
   for (const issue of issues) {
     const missing = missingGlobalIssue(issue);
-    if (!missing) { if (!others.includes(issue)) others.push(issue); continue; }
+    if (!missing) {
+      if (!others.includes(issue)) others.push(issue);
+      continue;
+    }
     const steps = globals.get(missing.name) ?? [];
     if (missing.step !== undefined && !steps.includes(missing.step)) steps.push(missing.step);
     globals.set(missing.name, steps);

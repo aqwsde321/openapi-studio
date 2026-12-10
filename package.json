@@ -42,7 +42,9 @@
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "node tests/run-e2e.mjs",
     "hooks:install": "node scripts/install-hooks.mjs",
-    "prepublishOnly": "npm run build && npm test"
+    "prepublishOnly": "npm run build && npm test",
+    "format": "prettier --write src tests scripts *.ts .github",
+    "format:check": "prettier --check src tests scripts *.ts .github"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",
@@ -52,6 +54,7 @@
     "@vitejs/plugin-react": "5.2.0",
     "dompurify": "3.4.15",
     "mermaid": "11.17.2",
+    "prettier": "3.10.2",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "swagger-ui-react": "5.32.15",

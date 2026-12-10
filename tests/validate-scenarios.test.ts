@@ -16,7 +16,10 @@ steps:
 `;
 function project(files: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), "scn-"));
-  for (const [name, text] of Object.entries(files)) { mkdirSync(join(dir, name, ".."), { recursive: true }); writeFileSync(join(dir, name), text); }
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(join(dir, name, ".."), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
   return dir;
 }
 const index = (...files: string[]) => JSON.stringify({ version: 1, scenarios: files.map(file => ({ file })) });
@@ -32,8 +35,11 @@ test("a missing or malformed index.json is reported", async () => {
 });
 
 test("YAML syntax and format errors name the file", async () => {
-  const text = await messages(project({ "index.json": index("a.yaml", "b.yaml"), "a.yaml": "name: [broken", "b.yaml": "name: x\nsteps:\n  - api: POST /x\n" }));
-  assert.match(text, /a\.yaml: /); assert.match(text, /b\.yaml: .*server/);
+  const text = await messages(
+    project({ "index.json": index("a.yaml", "b.yaml"), "a.yaml": "name: [broken", "b.yaml": "name: x\nsteps:\n  - api: POST /x\n" }),
+  );
+  assert.match(text, /a\.yaml: /);
+  assert.match(text, /b\.yaml: .*server/);
 });
 
 test("references to later or missing steps and undeclared inputs are reported", async () => {
@@ -45,5 +51,6 @@ test("references to later or missing steps and undeclared inputs are reported", 
 
 test("listed files that do not exist and YAML files missing from index.json are reported", async () => {
   const text = await messages(project({ "index.json": index("a.yaml", "gone.yaml"), "a.yaml": good, "sub/extra.yaml": good }));
-  assert.match(text, /gone\.yaml: .*없습니다/); assert.match(text, /sub\/extra\.yaml: .*index\.json/);
+  assert.match(text, /gone\.yaml: .*없습니다/);
+  assert.match(text, /sub\/extra\.yaml: .*index\.json/);
 });

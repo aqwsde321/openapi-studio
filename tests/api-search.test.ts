@@ -1,11 +1,33 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { explainApiSearch, matchesApiSearch, parseApiSearch, searchesVisibleList, type SearchableOperation } from "../src/ui/entities/api-testing/lib/api-search";
+import {
+  explainApiSearch,
+  matchesApiSearch,
+  parseApiSearch,
+  searchesVisibleList,
+  type SearchableOperation,
+} from "../src/ui/entities/api-testing/lib/api-search";
 
 const base = "https://api.example.com/gateway";
-const detail: SearchableOperation = { method: "get", path: "/users/{userId}/orders", tag: "주문", summary: "사용자 주문 목록", description: "취소된 주문도 포함", parameters: ["userId", "page"], bodyFields: [] };
-const create: SearchableOperation = { method: "post", path: "/users/{userId}/orders", tag: "주문", summary: "주문 생성", parameters: ["userId"], bodyFields: ["productCode"] };
-const find = (phrase: string) => [detail, create].filter(operation => matchesApiSearch(operation, parseApiSearch(phrase, base))).map(operation => operation.summary);
+const detail: SearchableOperation = {
+  method: "get",
+  path: "/users/{userId}/orders",
+  tag: "주문",
+  summary: "사용자 주문 목록",
+  description: "취소된 주문도 포함",
+  parameters: ["userId", "page"],
+  bodyFields: [],
+};
+const create: SearchableOperation = {
+  method: "post",
+  path: "/users/{userId}/orders",
+  tag: "주문",
+  summary: "주문 생성",
+  parameters: ["userId"],
+  bodyFields: ["productCode"],
+};
+const find = (phrase: string) =>
+  [detail, create].filter(operation => matchesApiSearch(operation, parseApiSearch(phrase, base))).map(operation => operation.summary);
 
 test("every word must match somewhere (not the hidden operationId)", () => {
   assert.deepEqual(find("createOrder"), []);
@@ -31,10 +53,19 @@ test("empty search keeps everything", () => {
 });
 
 test("explains matches the list doesn't show", () => {
-  assert.deepEqual(explainApiSearch(create, parseApiSearch("POST /users/7/orders", base)), { variables: [["userId", "7"]], parameters: [], bodyFields: [] });
+  assert.deepEqual(explainApiSearch(create, parseApiSearch("POST /users/7/orders", base)), {
+    variables: [["userId", "7"]],
+    parameters: [],
+    bodyFields: [],
+  });
   assert.deepEqual(explainApiSearch(create, parseApiSearch("code", base)), { variables: [], parameters: [], bodyFields: ["productCode"] });
   assert.deepEqual(explainApiSearch(detail, parseApiSearch("page", base)), { variables: [], parameters: ["page"], bodyFields: [] });
-  assert.deepEqual(explainApiSearch(detail, parseApiSearch("취소", base)), { variables: [], description: true, parameters: [], bodyFields: [] });
+  assert.deepEqual(explainApiSearch(detail, parseApiSearch("취소", base)), {
+    variables: [],
+    description: true,
+    parameters: [],
+    bodyFields: [],
+  });
   // The word is in the listed summary too: nothing to explain.
   assert.equal(explainApiSearch(detail, parseApiSearch("주문", base)), null);
   // userId is already visible in the path.

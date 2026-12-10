@@ -14,8 +14,12 @@ if (current && resolve(root, current) !== hooks) {
 }
 if (!current) {
   const defaults = resolve(root, git("rev-parse", "--git-path", "hooks"));
-  if (existsSync(defaults) && readdirSync(defaults).some(name =>
-    !name.endsWith(".sample") && statSync(resolve(defaults, name)).isFile() && (statSync(resolve(defaults, name)).mode & 0o111))) {
+  if (
+    existsSync(defaults) &&
+    readdirSync(defaults).some(
+      name => !name.endsWith(".sample") && statSync(resolve(defaults, name)).isFile() && statSync(resolve(defaults, name)).mode & 0o111,
+    )
+  ) {
     throw new Error("기존 .git/hooks의 사용자 훅이 있어 설치를 중단했습니다. 기존 훅을 먼저 통합하세요.");
   }
 }

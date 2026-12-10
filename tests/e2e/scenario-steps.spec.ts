@@ -3,7 +3,10 @@ import { test, expect } from "@playwright/test";
 async function openScenario(page: import("@playwright/test").Page) {
   await page.goto("/");
   await page.getByRole("tab", { name: /시나리오/ }).click();
-  await page.getByRole("complementary", { name: "저장된 시나리오" }).getByRole("button", { name: "로그인 후 항목 생성·조회", exact: true }).click();
+  await page
+    .getByRole("complementary", { name: "저장된 시나리오" })
+    .getByRole("button", { name: "로그인 후 항목 생성·조회", exact: true })
+    .click();
   return page.getByRole("article", { name: "로그인 후 항목 생성·조회", exact: true });
 }
 
@@ -14,9 +17,15 @@ test("one step list keeps expanded steps and shows value flow plus settings/requ
   const firstHead = first.getByRole("button", { name: /^1단계/ });
   await firstHead.click();
   await expect(first).toContainText("전역변수 accessToken");
-  await steps.nth(2).getByRole("button", { name: /^3단계/ }).click();
+  await steps
+    .nth(2)
+    .getByRole("button", { name: /^3단계/ })
+    .click();
   await expect(steps.nth(2).locator(".api-scn-step-flow")).toContainText("2단계 응답");
-  const marker = await firstHead.evaluate(element => { element.setAttribute("data-test-kept", "yes"); return "yes"; });
+  const marker = await firstHead.evaluate(element => {
+    element.setAttribute("data-test-kept", "yes");
+    return "yes";
+  });
   await detail.getByRole("button", { name: "실행", exact: true }).click();
   await expect(steps.filter({ has: page.locator(".api-scn-step-meta.is-passed") })).toHaveCount(3);
   await expect(firstHead).toHaveAttribute("data-test-kept", marker);
@@ -56,5 +65,6 @@ test("a failed run offers a copyable failure report without credentials", async 
   await detail.getByRole("button", { name: "실패 내용 복사" }).click();
   await expect(detail.getByRole("button", { name: "복사됨" })).toBeVisible();
   const text = await page.evaluate(() => navigator.clipboard.readText());
-  expect(text).toContain("2단계에서 실패"); expect(text).toContain("sample failure");
+  expect(text).toContain("2단계에서 실패");
+  expect(text).toContain("sample failure");
 });

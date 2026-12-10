@@ -22,11 +22,14 @@ export function scenarioSearch(phrase: string, baseUrls: string[] = []) {
   const terms = searches[0].terms;
   return (item: SearchableScenario): ScenarioSearchReason | null => {
     if (!terms.length) return { apis: [] };
-    const requests = searches.flatMap(search => search.request ? [search.request] : []);
+    const requests = searches.flatMap(search => (search.request ? [search.request] : []));
     if (requests.length) {
       const apis = item.apis.filter(api => {
         const [method, path] = api.split(" ");
-        return path !== undefined && requests.some(request => (!request.method || request.method === method.toUpperCase()) && pathFits(path, request.segments));
+        return (
+          path !== undefined &&
+          requests.some(request => (!request.method || request.method === method.toUpperCase()) && pathFits(path, request.segments))
+        );
       });
       if (apis.length) return { apis };
     }

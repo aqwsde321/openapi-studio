@@ -42,5 +42,13 @@ steps:
 });
 test("multipart rejects incompatible bodies and oversized generated files", () => {
   assert.throws(() => parseScenario("name: upload\nserver: backend\nsteps:\n  - api: 'POST /upload'\n    body: {}\n    multipart: []"));
-  assert.throws(() => buildMultipart([{ kind: "file", name: "file", file: { name: "large.txt", type: "text/plain", source: { kind: "generated", format: "txt", size: 5242881 } } }]));
+  assert.throws(() =>
+    buildMultipart([
+      {
+        kind: "file",
+        name: "file",
+        file: { name: "large.txt", type: "text/plain", source: { kind: "generated", format: "txt", size: 5242881 } },
+      },
+    ]),
+  );
 });

@@ -1,6 +1,17 @@
 import { buildMultipart } from "./multipart";
 import { jsonEqual as isDeepStrictEqual } from "./json-equal";
-import { isProvidedScenarioInput, matchesScenarioInputType, scenarioInputType, scenarioSchema, scenarioStepInputs, scenarioStepLabel, type Scenario, type Json, type ScenarioInputRequest, type ValueBinding } from "./shared/scenario";
+import {
+  isProvidedScenarioInput,
+  matchesScenarioInputType,
+  scenarioInputType,
+  scenarioSchema,
+  scenarioStepInputs,
+  scenarioStepLabel,
+  type Scenario,
+  type Json,
+  type ScenarioInputRequest,
+  type ValueBinding,
+} from "./shared/scenario";
 import type { ApiRequestTrace } from "./shared/workspace";
 import { appendQueryParameter } from "./shared/query";
 import { atPointer, GlobalStore, MissingValue, resolve, type Context, type Variables } from "./variables";
@@ -9,11 +20,31 @@ type Status = "passed" | "failed" | "blocked" | "skipped" | "cancelled";
 type InputResult = { name: string; provided: boolean };
 /** One response check: `expect` is its index in step.expect; absent = the automatic 2xx check. `actual` only for failures, shortened. */
 export type CheckResult = { expect?: number; passed: boolean; actual?: string };
-export type StepResult = { id: string; name: string; status: Status; durationMs: number; httpStatus?: number; error?: string; checks?: CheckResult[]; failure?: { kind: "http" | "assertion" | "extraction" | "request" | "input" | "other"; source?: "status" | "header" | "body"; operator?: "exists" | "equals" | "contains" | "includes" }; input?: InputResult; inputs?: InputResult[] };
+export type StepResult = {
+  id: string;
+  name: string;
+  status: Status;
+  durationMs: number;
+  httpStatus?: number;
+  error?: string;
+  checks?: CheckResult[];
+  failure?: {
+    kind: "http" | "assertion" | "extraction" | "request" | "input" | "other";
+    source?: "status" | "header" | "body";
+    operator?: "exists" | "equals" | "contains" | "includes";
+  };
+  input?: InputResult;
+  inputs?: InputResult[];
+};
 export type RunResult = { status: Status; steps: StepResult[] };
 export type RunOptions = {
-  projectId: string; environment: string; servers: Record<string, { baseUrl: string }>;
-  inputs?: Variables; signal?: AbortSignal; timeoutMs?: number; runId?: string;
+  projectId: string;
+  environment: string;
+  servers: Record<string, { baseUrl: string }>;
+  inputs?: Variables;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  runId?: string;
   /** Browser-managed cookies and redirects. */
   credentials?: RequestCredentials;
   requestInput?: (request: ScenarioInputRequest) => Promise<Json | undefined>;
@@ -23,7 +54,15 @@ export type RunOptions = {
   onProgress?: (progress: { completed: number; total: number; currentId: string | null; steps: StepResult[] }) => void;
   /** Resolves a `#/…` reference inside the spec so nested schemas can be checked. */
   resolveRef?: (ref: string) => Json | undefined;
-  resolveOperation?: (server: string, api: Scenario["steps"][number]["api"]) => { method: string; path: string; bodySchema?: Json; parameters?: Array<{ name: string; location: string; type: string; style?: string; explode?: boolean }> };
+  resolveOperation?: (
+    server: string,
+    api: Scenario["steps"][number]["api"],
+  ) => {
+    method: string;
+    path: string;
+    bodySchema?: Json;
+    parameters?: Array<{ name: string; location: string; type: string; style?: string; explode?: boolean }>;
+  };
 };
 
 type ResponseSnapshot = { status: number; headers: Record<string, string>; body: Json };
@@ -31,7 +70,12 @@ type RequestSnapshot = NonNullable<Scenario["steps"][number]["request"]>;
 
 class RequestValueError extends Error {}
 class SafeCheckFailure extends Error {
-  constructor(readonly failure: NonNullable<StepResult["failure"]>, message = "응답 검증 실패") { super(message); }
+  constructor(
+    readonly failure: NonNullable<StepResult["failure"]>,
+    message = "응답 검증 실패",
+  ) {
+    super(message);
+  }
 }
 
 function jsonType(value: unknown): string {
@@ -80,9 +124,15 @@ function allowedTypes(node: SchemaNode, resolveRef: RefResolver | undefined, dep
   else if (isRecord(node.properties)) types = ["object"];
   else if (node.items !== undefined) types = ["array"];
   else if (depth < 4) {
-    const alternatives = [...(Array.isArray(node.oneOf) ? node.oneOf : []), ...(Array.isArray(node.anyOf) ? node.anyOf : [])]
-      .map(option => allowedTypes(flatSchema(option, resolveRef), resolveRef, depth + 1));
-    if (alternatives.length && alternatives.every(option => option?.length === 1) && new Set(alternatives.map(option => option![0])).size === 1) types = alternatives[0];
+    const alternatives = [...(Array.isArray(node.oneOf) ? node.oneOf : []), ...(Array.isArray(node.anyOf) ? node.anyOf : [])].map(option =>
+      allowedTypes(flatSchema(option, resolveRef), resolveRef, depth + 1),
+    );
+    if (
+      alternatives.length &&
+      alternatives.every(option => option?.length === 1) &&
+      new Set(alternatives.map(option => option![0])).size === 1
+    )
+      types = alternatives[0];
   }
   if (!types?.length) return undefined;
   return node.nullable === true && !types.includes("null") ? [...types, "null"] : types;
@@ -109,7 +159,13 @@ function requestBindingHint(scenario: Scenario, field: string, value: unknown): 
  * are filled in by the server), enums, and everything nested in objects and arrays. oneOf/anyOf are only
  * checked when every option has the same type, so a valid body is never rejected on a guess.
  */
-function validateRequestBody(scenario: Scenario, index: number, body: Json | undefined, bodySchema: Json | undefined, resolveRef?: RefResolver): void {
+function validateRequestBody(
+  scenario: Scenario,
+  index: number,
+  body: Json | undefined,
+  bodySchema: Json | undefined,
+  resolveRef?: RefResolver,
+): void {
   if (body === undefined || bodySchema === undefined) return;
   const templateBody = scenario.steps[index].request.body;
   const check = (path: string, value: Json, rawSchema: unknown, hint = ""): void => {
@@ -117,13 +173,17 @@ function validateRequestBody(scenario: Scenario, index: number, body: Json | und
     const types = allowedTypes(node, resolveRef);
     if (types && !types.some(type => matchesType(value, type))) {
       const expected = types.filter(type => type !== "null").join(" 또는 ") || "null";
-      throw new RequestValueError(path === "body"
-        ? `요청 본문 형식 오류: 명세는 ${expected}인데 현재 ${jsonType(value)}입니다.`
-        : `요청값 형식 오류: ${path}는 ${expected}이어야 하지만 현재 ${jsonType(value)}입니다.${hint}`);
+      throw new RequestValueError(
+        path === "body"
+          ? `요청 본문 형식 오류: 명세는 ${expected}인데 현재 ${jsonType(value)}입니다.`
+          : `요청값 형식 오류: ${path}는 ${expected}이어야 하지만 현재 ${jsonType(value)}입니다.${hint}`,
+      );
     }
     if (value === null) return;
     if (Array.isArray(node.enum) && !node.enum.some(option => isDeepStrictEqual(option as Json, value)))
-      throw new RequestValueError(`요청값 오류: ${path}는 ${node.enum.map(option => JSON.stringify(option)).join(", ")} 중 하나여야 합니다.`);
+      throw new RequestValueError(
+        `요청값 오류: ${path}는 ${node.enum.map(option => JSON.stringify(option)).join(", ")} 중 하나여야 합니다.`,
+      );
     if (Array.isArray(value)) {
       if (node.items !== undefined) value.forEach((item, position) => check(`${path}[${position}]`, item, node.items));
       return;
@@ -137,20 +197,25 @@ function validateRequestBody(scenario: Scenario, index: number, body: Json | und
     }
     for (const [field, fieldSchema] of Object.entries(properties)) {
       if (!Object.hasOwn(value, field)) continue;
-      const fieldHint = path === "body" ? requestBindingHint(scenario, field, isRecord(templateBody) ? templateBody[field] : undefined) : "";
+      const fieldHint =
+        path === "body" ? requestBindingHint(scenario, field, isRecord(templateBody) ? templateBody[field] : undefined) : "";
       check(`${path}.${field}`, (value as Record<string, Json>)[field], fieldSchema, fieldHint);
     }
   };
   check("body", body, bodySchema);
 }
 
-function readBinding(binding: ValueBinding, requests: Map<string, RequestSnapshot>, responses: Map<string, ResponseSnapshot>): Json | undefined {
+function readBinding(
+  binding: ValueBinding,
+  requests: Map<string, RequestSnapshot>,
+  responses: Map<string, ResponseSnapshot>,
+): Json | undefined {
   if (binding.source === "request") {
     const request = requests.get(binding.step);
     if (!request) return undefined;
     const area = binding.area as "pathParams" | "query" | "headers" | "cookies" | "body";
     const value = request[area];
-    return atPointer(value === undefined ? null : value as Json, binding.pointer ?? "");
+    return atPointer(value === undefined ? null : (value as Json), binding.pointer ?? "");
   }
   const response = responses.get(binding.step);
   if (!response) return undefined;
@@ -161,7 +226,14 @@ function readBinding(binding: ValueBinding, requests: Map<string, RequestSnapsho
   return found?.[1];
 }
 
-function applyBindings(scenario: Scenario, index: number, context: Context, requests: Map<string, RequestSnapshot>, responses: Map<string, ResponseSnapshot>, options: RunOptions): void {
+function applyBindings(
+  scenario: Scenario,
+  index: number,
+  context: Context,
+  requests: Map<string, RequestSnapshot>,
+  responses: Map<string, ResponseSnapshot>,
+  options: RunOptions,
+): void {
   const indexes = new Map(scenario.steps.map((step, stepIndex) => [step.id, stepIndex]));
   for (const binding of scenario.valueBindings) {
     const sourceIndex = indexes.get(binding.step);
@@ -191,9 +263,10 @@ export function resolveRequestUrl(baseUrl: string, apiPath: string, pathParams: 
 function validateBrowserHeaders(headers: Headers, cookies: Record<string, Json>): void {
   if (Object.keys(cookies).length || headers.has("cookie"))
     throw new RequestValueError("쿠키는 브라우저가 자동으로 보냅니다. 시나리오의 직접 쿠키 설정을 제거하세요.");
-  const forbidden = /^(accept-charset|accept-encoding|access-control-request-headers|access-control-request-method|connection|content-length|date|dnt|expect|host|keep-alive|origin|permissions-policy|referer|set-cookie|te|trailer|transfer-encoding|upgrade|via|proxy-.*|sec-.*)$/i;
-  for (const name of headers.keys()) if (forbidden.test(name))
-    throw new RequestValueError(`브라우저가 관리하는 헤더는 직접 설정할 수 없습니다: ${name}`);
+  const forbidden =
+    /^(accept-charset|accept-encoding|access-control-request-headers|access-control-request-method|connection|content-length|date|dnt|expect|host|keep-alive|origin|permissions-policy|referer|set-cookie|te|trailer|transfer-encoding|upgrade|via|proxy-.*|sec-.*)$/i;
+  for (const name of headers.keys())
+    if (forbidden.test(name)) throw new RequestValueError(`브라우저가 관리하는 헤더는 직접 설정할 수 없습니다: ${name}`);
 }
 
 function waitForScenarioInput(options: RunOptions, request: ScenarioInputRequest): Promise<Json | undefined> {
@@ -203,10 +276,23 @@ function waitForScenarioInput(options: RunOptions, request: ScenarioInputRequest
   return new Promise((resolve, reject) => {
     let settled = false;
     const cleanup = () => signal.removeEventListener("abort", onAbort);
-    const finish = (value: Json | undefined) => { if (settled) return; settled = true; cleanup(); resolve(value); };
-    const fail = (error: unknown) => { if (settled) return; settled = true; cleanup(); reject(error); };
+    const finish = (value: Json | undefined) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(value);
+    };
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
     const onAbort = () => finish(undefined);
-    if (signal.aborted) { finish(undefined); return; }
+    if (signal.aborted) {
+      finish(undefined);
+      return;
+    }
     signal.addEventListener("abort", onAbort, { once: true });
     void options.requestInput!(request).then(finish, fail);
   });
@@ -220,7 +306,11 @@ export class ApiRunner {
     const scenario = scenarioSchema.parse(input);
     const release = this.globals.acquire(options.projectId);
     try {
-      const context: Context = { inputs: structuredClone(options.inputs ?? {}), vars: structuredClone(scenario.vars), globals: this.globals.snapshot(options.projectId) };
+      const context: Context = {
+        inputs: structuredClone(options.inputs ?? {}),
+        vars: structuredClone(scenario.vars),
+        globals: this.globals.snapshot(options.projectId),
+      };
       for (const [key, definition] of Object.entries(scenario.inputs)) {
         const v = context.inputs[key];
         if (v === undefined && !definition.required) continue;
@@ -233,7 +323,12 @@ export class ApiRunner {
       let stopped = false;
       for (const [index, step] of scenario.steps.entries()) {
         if (options.signal?.aborted || stopped) {
-          results.push({ id: step.id, name: scenarioStepLabel(step), status: options.signal?.aborted ? "cancelled" : "skipped", durationMs: 0 });
+          results.push({
+            id: step.id,
+            name: scenarioStepLabel(step),
+            status: options.signal?.aborted ? "cancelled" : "skipped",
+            durationMs: 0,
+          });
           continue;
         }
         options.onProgress?.({ completed: results.length, total: scenario.steps.length, currentId: step.id, steps: [...results] });
@@ -247,7 +342,11 @@ export class ApiRunner {
           applyBindings(scenario, index, context, requestSnapshots, responseSnapshots, options);
           const server = options.servers[step.server];
           if (!server) throw new MissingValue(`API 서버 없음: ${step.server}`);
-          const api = options.resolveOperation ? options.resolveOperation(step.server, step.api) : "operationId" in step.api ? undefined : step.api;
+          const api = options.resolveOperation
+            ? options.resolveOperation(step.server, step.api)
+            : "operationId" in step.api
+              ? undefined
+              : step.api;
           if (!api) throw new MissingValue("operationId 명세 연결이 필요합니다");
           for (const input of scenarioStepInputs(step)) {
             let value: Json | undefined;
@@ -280,16 +379,18 @@ export class ApiRunner {
           requestSnapshots.set(step.id, structuredClone(req));
           const url = resolveRequestUrl(server.baseUrl, api.path, req.pathParams);
           for (const [key, v] of Object.entries(req.query ?? {})) {
-            const parameter = "parameters" in api ? api.parameters?.find(candidate => candidate.location === "query" && candidate.name === key) : undefined;
+            const parameter =
+              "parameters" in api ? api.parameters?.find(candidate => candidate.location === "query" && candidate.name === key) : undefined;
             appendQueryParameter(url, key, v, parameter);
           }
           const headers = new Headers(req.headers);
-          const auth = step.auth === "none" ? undefined : step.auth ?? scenario.auth;
+          const auth = step.auth === "none" ? undefined : (step.auth ?? scenario.auth);
           if (auth) {
             if (headers.has("authorization")) throw new Error("단계 인증과 Authorization 헤더가 중복됩니다. 하나만 설정하세요");
             const variable = auth.slice("globals.".length);
             const token = context.globals[variable];
-            if (typeof token !== "string" || !/^[A-Za-z0-9._~+/-]+=*$/.test(token)) throw new MissingValue(`인증 전역변수 '${variable}'에 유효한 토큰이 없습니다`);
+            if (typeof token !== "string" || !/^[A-Za-z0-9._~+/-]+=*$/.test(token))
+              throw new MissingValue(`인증 전역변수 '${variable}'에 유효한 토큰이 없습니다`);
             headers.set("Authorization", `Bearer ${token}`);
           }
           validateBrowserHeaders(headers, req.cookies ?? {});
@@ -303,19 +404,38 @@ export class ApiRunner {
             ...(multipart ? { body: multipart.trace as Json } : req.body !== undefined ? { body: structuredClone(req.body) } : {}),
           };
           options.onRequest?.(requestTrace, step.id);
-          if ((req.body !== undefined || multipart) && /^(GET|HEAD)$/i.test(api.method)) throw new RequestValueError(`${api.method.toUpperCase()} 요청에는 본문을 보낼 수 없습니다. 단계의 요청 본문을 제거하세요.`);
+          if ((req.body !== undefined || multipart) && /^(GET|HEAD)$/i.test(api.method))
+            throw new RequestValueError(`${api.method.toUpperCase()} 요청에는 본문을 보낼 수 없습니다. 단계의 요청 본문을 제거하세요.`);
           validateRequestBody(scenario, index, req.body, "bodySchema" in api ? api.bodySchema : undefined, options.resolveRef);
           const signal = AbortSignal.any([AbortSignal.timeout(options.timeoutMs ?? 30_000), ...(options.signal ? [options.signal] : [])]);
-          const response = await fetch(url, { method: api.method, headers, body: multipart?.body ?? (req.body === undefined ? undefined : JSON.stringify(req.body)), signal, credentials: options.credentials ?? "same-origin", redirect: "follow" });
+          const response = await fetch(url, {
+            method: api.method,
+            headers,
+            body: multipart?.body ?? (req.body === undefined ? undefined : JSON.stringify(req.body)),
+            signal,
+            credentials: options.credentials ?? "same-origin",
+            redirect: "follow",
+          });
           httpStatus = response.status;
           const text = await response.text();
           let body: Json = text;
-          if (text) { try { body = JSON.parse(text); } catch { /* Non-JSON remains text. */ } }
+          if (text) {
+            try {
+              body = JSON.parse(text);
+            } catch {
+              /* Non-JSON remains text. */
+            }
+          }
           responseSnapshots.set(step.id, { status: response.status, headers: Object.fromEntries(response.headers.entries()), body });
           options.onResponse?.({ headers: Object.fromEntries(response.headers.entries()), body }, step.id);
-          const read = (source: string, pointer?: string, header?: string): Json | undefined => source === "status" ? response.status : source === "header" ? response.headers.get(header!) ?? undefined : atPointer(body, pointer!);
+          const read = (source: string, pointer?: string, header?: string): Json | undefined =>
+            source === "status"
+              ? response.status
+              : source === "header"
+                ? (response.headers.get(header!) ?? undefined)
+                : atPointer(body, pointer!);
           // Every check runs so the result can show each one; the step fails if any fails.
-          const shown = (value: Json | undefined) => value === undefined ? "없음" : (JSON.stringify(value) ?? "없음").slice(0, 80);
+          const shown = (value: Json | undefined) => (value === undefined ? "없음" : (JSON.stringify(value) ?? "없음").slice(0, 80));
           checks = [];
           let firstFailure: NonNullable<StepResult["failure"]> | undefined;
           if (!step.expect?.some(expectation => expectation.source === "status")) {
@@ -326,16 +446,28 @@ export class ApiRunner {
           for (const [index, check] of (step.expect ?? []).entries()) {
             const actual = read(check.source, check.pointer, check.header);
             const expected = check.value === undefined ? undefined : resolve(check.value, context);
-            const passed = check.operator === "exists" ? actual !== undefined : check.operator === "equals" ? isDeepStrictEqual(actual, expected) : typeof actual === "string" && typeof expected === "string" ? actual.includes(expected) : Array.isArray(actual) && actual.some(v => isDeepStrictEqual(v, expected));
+            const passed =
+              check.operator === "exists"
+                ? actual !== undefined
+                : check.operator === "equals"
+                  ? isDeepStrictEqual(actual, expected)
+                  : typeof actual === "string" && typeof expected === "string"
+                    ? actual.includes(expected)
+                    : Array.isArray(actual) && actual.some(v => isDeepStrictEqual(v, expected));
             checks.push({ expect: index, passed, ...(passed ? {} : { actual: shown(actual) }) });
             if (!passed) firstFailure ??= { kind: "assertion", source: check.source, operator: check.operator };
           }
           if (firstFailure) throw new SafeCheckFailure(firstFailure);
-          const vars: Variables = {}, globals: Variables = {};
+          const vars: Variables = {},
+            globals: Variables = {};
           for (const extraction of step.extract) {
             const v = read(extraction.source, extraction.pointer, extraction.header);
             // Names where the value was looked for, never the value itself.
-            if (v === undefined) throw new SafeCheckFailure({ kind: "extraction", source: extraction.source }, `응답 저장 실패: ${extraction.source === "header" ? `응답 헤더 '${extraction.header}'` : `응답 본문 ${extraction.pointer || "전체"}`}에 값이 없어 ${extraction.target.startsWith("globals.") ? `전역변수 ${extraction.target.slice(8)}` : `값 변수 ${extraction.target.slice(5)}`}에 저장하지 못했습니다.`);
+            if (v === undefined)
+              throw new SafeCheckFailure(
+                { kind: "extraction", source: extraction.source },
+                `응답 저장 실패: ${extraction.source === "header" ? `응답 헤더 '${extraction.header}'` : `응답 본문 ${extraction.pointer || "전체"}`}에 값이 없어 ${extraction.target.startsWith("globals.") ? `전역변수 ${extraction.target.slice(8)}` : `값 변수 ${extraction.target.slice(5)}`}에 저장하지 못했습니다.`,
+              );
             const [scope, key] = extraction.target.split(".");
             Object.defineProperty(scope === "vars" ? vars : globals, key, { value: v, enumerable: true });
           }
@@ -343,24 +475,72 @@ export class ApiRunner {
           context.vars = { ...context.vars, ...vars };
           context.globals = { ...context.globals, ...globals };
           this.globals.commit(options.projectId, globals);
-          results.push({ id: step.id, name: scenarioStepLabel(step), status: "passed", httpStatus, durationMs: Date.now() - started - waitedMs, ...(checks ? { checks } : {}), ...(inputResults.length === 1 ? { input: inputResults[0] } : inputResults.length > 1 ? { inputs: inputResults } : {}) });
+          results.push({
+            id: step.id,
+            name: scenarioStepLabel(step),
+            status: "passed",
+            httpStatus,
+            durationMs: Date.now() - started - waitedMs,
+            ...(checks ? { checks } : {}),
+            ...(inputResults.length === 1 ? { input: inputResults[0] } : inputResults.length > 1 ? { inputs: inputResults } : {}),
+          });
         } catch (error) {
           const status = options.signal?.aborted ? "cancelled" : error instanceof MissingValue ? "blocked" : "failed";
           // Never surface network/library errors that could contain credentials or URLs.
-          results.push({ id: step.id, name: scenarioStepLabel(step), status, httpStatus, durationMs: Date.now() - started - waitedMs, ...(checks ? { checks } : {}), ...(inputResults.length === 1 ? { input: inputResults[0] } : inputResults.length > 1 ? { inputs: inputResults } : {}), failure: error instanceof SafeCheckFailure ? error.failure : { kind: status === "blocked" ? "input" : error instanceof RequestValueError ? "request" : "other" }, error: status === "blocked" ? "필수 변수 또는 API 설정이 없습니다" : status === "cancelled" ? "실행 취소" : error instanceof RequestValueError || (error instanceof SafeCheckFailure && error.failure.kind === "extraction") ? error.message : error instanceof SafeCheckFailure ? (error.failure.kind === "http" ? `HTTP ${httpStatus} 응답 (2xx 아님)${authHint(httpStatus, step.auth === "none" ? undefined : step.auth ?? scenario.auth)}` : "응답 검증 실패") : httpStatus === undefined ? "요청을 보내지 못했습니다. 서버 주소·연결 상태나 단계 설정을 확인하세요." : "응답을 처리하지 못했습니다" });
+          results.push({
+            id: step.id,
+            name: scenarioStepLabel(step),
+            status,
+            httpStatus,
+            durationMs: Date.now() - started - waitedMs,
+            ...(checks ? { checks } : {}),
+            ...(inputResults.length === 1 ? { input: inputResults[0] } : inputResults.length > 1 ? { inputs: inputResults } : {}),
+            failure:
+              error instanceof SafeCheckFailure
+                ? error.failure
+                : { kind: status === "blocked" ? "input" : error instanceof RequestValueError ? "request" : "other" },
+            error:
+              status === "blocked"
+                ? "필수 변수 또는 API 설정이 없습니다"
+                : status === "cancelled"
+                  ? "실행 취소"
+                  : error instanceof RequestValueError || (error instanceof SafeCheckFailure && error.failure.kind === "extraction")
+                    ? error.message
+                    : error instanceof SafeCheckFailure
+                      ? error.failure.kind === "http"
+                        ? `HTTP ${httpStatus} 응답 (2xx 아님)${authHint(httpStatus, step.auth === "none" ? undefined : (step.auth ?? scenario.auth))}`
+                        : "응답 검증 실패"
+                      : httpStatus === undefined
+                        ? "요청을 보내지 못했습니다. 서버 주소·연결 상태나 단계 설정을 확인하세요."
+                        : "응답을 처리하지 못했습니다",
+          });
           stopped = scenario.onFailure === "stop" || status === "cancelled";
         }
       }
       options.onProgress?.({ completed: results.length, total: scenario.steps.length, currentId: null, steps: [...results] });
       options.onVariables?.(structuredClone(context.vars));
-      return { status: results.some(r => r.status === "cancelled") ? "cancelled" : results.some(r => r.status === "failed") ? "failed" : results.some(r => r.status === "blocked") ? "blocked" : "passed", steps: results };
-    } finally { release(); }
+      return {
+        status: results.some(r => r.status === "cancelled")
+          ? "cancelled"
+          : results.some(r => r.status === "failed")
+            ? "failed"
+            : results.some(r => r.status === "blocked")
+              ? "blocked"
+              : "passed",
+        steps: results,
+      };
+    } finally {
+      release();
+    }
   }
 }
 
 /** What a 401/403 most likely means for this step's authentication setting. */
 function authHint(httpStatus: number | undefined, auth: string | undefined): string {
-  if (httpStatus === 401) return auth ? ` · 인증 토큰(${auth.slice("globals.".length)})이 만료됐거나 맞지 않을 수 있습니다` : " · 이 단계에 인증이 없습니다. 시나리오 기본 인증이나 단계 인증을 설정하세요";
+  if (httpStatus === 401)
+    return auth
+      ? ` · 인증 토큰(${auth.slice("globals.".length)})이 만료됐거나 맞지 않을 수 있습니다`
+      : " · 이 단계에 인증이 없습니다. 시나리오 기본 인증이나 단계 인증을 설정하세요";
   if (httpStatus === 403) return " · 이 계정에 권한이 없을 수 있습니다";
   return "";
 }

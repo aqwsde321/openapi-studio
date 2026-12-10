@@ -15,7 +15,10 @@ export type ApiDocInput = {
 
 const maxBodyLength = 100_000;
 
-function keptValues<T extends Json>(values: Record<string, T> | undefined, skip: (name: string) => boolean = () => false): Record<string, T> | undefined {
+function keptValues<T extends Json>(
+  values: Record<string, T> | undefined,
+  skip: (name: string) => boolean = () => false,
+): Record<string, T> | undefined {
   const kept = Object.entries(values ?? {}).filter(([name, value]) => !skip(name) && value !== undefined && value !== "");
   return kept.length ? Object.fromEntries(kept) : undefined;
 }
@@ -23,7 +26,9 @@ function keptValues<T extends Json>(values: Record<string, T> | undefined, skip:
 /** What to remember from a docs request; undefined when nothing is left to keep. */
 export function docInputFromRequest(request: Scenario["steps"][number]["request"]): ApiDocInput | undefined {
   const input: ApiDocInput = {};
-  const pathParams = keptValues(request.pathParams), query = keptValues(request.query), cookies = keptValues(request.cookies);
+  const pathParams = keptValues(request.pathParams),
+    query = keptValues(request.query),
+    cookies = keptValues(request.cookies);
   const headers = keptValues(request.headers, name => name.toLowerCase() === "authorization");
   if (pathParams) input.pathParams = pathParams;
   if (query) input.query = query;

@@ -15,28 +15,49 @@ type ScenarioStep = Scenario["steps"][number];
 function PayloadParts({ body, headers, empty }: { body?: unknown; headers?: Record<string, string>; empty: string }) {
   const headerCount = Object.keys(headers ?? {}).length;
   if (body === undefined && !headerCount) return <p className="api-run-payload-empty">{empty}</p>;
-  return <>
-    {body === undefined ? <p className="api-run-payload-empty">본문 없음</p> : <JsonCode value={body} />}
-    {headerCount > 0 && <details className="api-run-headers"><summary>헤더 {headerCount}개</summary><JsonCode value={headers} /></details>}
-  </>;
+  return (
+    <>
+      {body === undefined ? <p className="api-run-payload-empty">본문 없음</p> : <JsonCode value={body} />}
+      {headerCount > 0 && (
+        <details className="api-run-headers">
+          <summary>헤더 {headerCount}개</summary>
+          <JsonCode value={headers} />
+        </details>
+      )}
+    </>
+  );
 }
 
 /** Each response check of a run step, in the editor's words: ✓/✗, what was checked, and the actual value on failure. */
 function RunChecks({ runStep, step, scenario }: { runStep: RunStep; step?: ScenarioStep; scenario?: Scenario }) {
   if (!runStep.checks?.length) return null;
   const failed = runStep.checks.filter(check => !check.passed).length;
-  return <section className="api-run-checks" aria-label="검증 결과">
-    <h4>검증 <small>{failed ? `${runStep.checks.length - failed}/${runStep.checks.length} 통과` : `${runStep.checks.length}개 모두 통과`}</small></h4>
-    <ul>{runStep.checks.map((check, index) => {
-      const expectation = check.expect === undefined ? undefined : step?.expect?.[check.expect];
-      const { target, rule } = describeCheck(expectation, scenario);
-      return <li key={index} className={check.passed ? "is-passed" : "is-failed"}>
-        <span aria-hidden="true">{check.passed ? "✓" : "✗"}</span>
-        {expectation && expectation.source !== "status" ? <code>{target}</code> : <span>{target}</span>}<span className="api-run-check-rule">{rule}</span>
-        {!check.passed && check.actual !== undefined && <span className="api-run-check-actual">실제 <code>{check.actual}</code></span>}
-      </li>;
-    })}</ul>
-  </section>;
+  return (
+    <section className="api-run-checks" aria-label="검증 결과">
+      <h4>
+        검증{" "}
+        <small>{failed ? `${runStep.checks.length - failed}/${runStep.checks.length} 통과` : `${runStep.checks.length}개 모두 통과`}</small>
+      </h4>
+      <ul>
+        {runStep.checks.map((check, index) => {
+          const expectation = check.expect === undefined ? undefined : step?.expect?.[check.expect];
+          const { target, rule } = describeCheck(expectation, scenario);
+          return (
+            <li key={index} className={check.passed ? "is-passed" : "is-failed"}>
+              <span aria-hidden="true">{check.passed ? "✓" : "✗"}</span>
+              {expectation && expectation.source !== "status" ? <code>{target}</code> : <span>{target}</span>}
+              <span className="api-run-check-rule">{rule}</span>
+              {!check.passed && check.actual !== undefined && (
+                <span className="api-run-check-actual">
+                  실제 <code>{check.actual}</code>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 /** Korean labels for run statuses, shared by scenario and suite results. */
@@ -44,20 +65,31 @@ import { runStatusName } from "../model/run-status";
 import { ServerTag, usesManyServers } from "./ServerTag";
 
 import type { RunOptions } from "../../../../core/execution";
-export function operationForStep(step: Scenario["steps"][number], catalogs: Record<string, ApiCatalog | null>, bindings: Record<string, string>) {
-  return catalogs[bindings[step.server] ?? step.server]?.operations.find(operation => "operationId" in step.api
-    ? operation.operationId === step.api.operationId
-    : operation.path === step.api.path && operation.method.toUpperCase() === step.api.method.toUpperCase());
+export function operationForStep(
+  step: Scenario["steps"][number],
+  catalogs: Record<string, ApiCatalog | null>,
+  bindings: Record<string, string>,
+) {
+  return catalogs[bindings[step.server] ?? step.server]?.operations.find(operation =>
+    "operationId" in step.api
+      ? operation.operationId === step.api.operationId
+      : operation.path === step.api.path && operation.method.toUpperCase() === step.api.method.toUpperCase(),
+  );
 }
 
 /** Values a step takes from earlier steps, and what it saves for later ones, in one short line. */
 function valueFlowText(scenario: Scenario, index: number) {
-  const linked = configuredFields(scenario, index).filter(field => !field.direct && !field.global && field.label !== "실행 중 입력").map(field => `${field.field} ← ${field.label}`);
-  const saved = scenario.steps[index].extract.map(extract => `→ ${extract.target.replace(/^vars\./, "").replace(/^globals\./, "전역변수 ")}`);
+  const linked = configuredFields(scenario, index)
+    .filter(field => !field.direct && !field.global && field.label !== "실행 중 입력")
+    .map(field => `${field.field} ← ${field.label}`);
+  const saved = scenario.steps[index].extract.map(
+    extract => `→ ${extract.target.replace(/^vars\./, "").replace(/^globals\./, "전역변수 ")}`,
+  );
   return [...linked, ...saved].join(" · ");
 }
 
-export const shouldExpandResult = (step: ApiScenarioResult["steps"][number]) => Boolean(step.error) || ["failed", "error", "blocked"].includes(step.status.toLowerCase());
+export const shouldExpandResult = (step: ApiScenarioResult["steps"][number]) =>
+  Boolean(step.error) || ["failed", "error", "blocked"].includes(step.status.toLowerCase());
 
 /**
  * The path a step actually called (`/items/4`) for its spec template (`/items/{itemId}`): the
@@ -69,7 +101,9 @@ function calledPath(url: string | undefined, template: string): string {
     const segments = new URL(url).pathname.split("/").slice(1);
     const count = template.split("/").length - 1;
     return segments.length >= count ? `/${segments.slice(-count).join("/")}` : template;
-  } catch { return template; }
+  } catch {
+    return template;
+  }
 }
 
 /** When the run ended: the time for today's runs, date and time otherwise. */
@@ -104,17 +138,35 @@ export type ScenarioStepsProps = {
  * A scenario's steps in one list: what each step calls and sets up and, once it ran, how that went.
  * Failed steps open on their response; the others stay one line until opened.
  */
-export function ScenarioSteps({ preview, result, resultPreview, catalogs, bindings, focusRequest, running = false, progress, meta, onStop, onConfigureGlobal, serverNames = {} }: ScenarioStepsProps) {
+export function ScenarioSteps({
+  preview,
+  result,
+  resultPreview,
+  catalogs,
+  bindings,
+  focusRequest,
+  running = false,
+  progress,
+  meta,
+  onStop,
+  onConfigureGlobal,
+  serverNames = {},
+}: ScenarioStepsProps) {
   const list = useRef<HTMLDivElement>(null);
   const steps = preview.scenario.steps;
   const id = useId();
-  const runSteps = new Map<string, RunStep>((running ? progress?.steps ?? [] : result?.steps ?? []).map(step => [step.id, step] as const));
+  const runSteps = new Map<string, RunStep>(
+    (running ? (progress?.steps ?? []) : (result?.steps ?? [])).map(step => [step.id, step] as const),
+  );
   const [openSteps, setOpenSteps] = useState<Set<string>>(new Set());
   const [tabs, setTabs] = useState<Record<string, StepTab>>({});
   useEffect(() => {
     if (!result) return;
     setOpenSteps(previous => new Set([...previous, ...result.steps.filter(shouldExpandResult).map(step => step.id)]));
-    setTabs(previous => ({ ...previous, ...Object.fromEntries(result.steps.filter(shouldExpandResult).map(step => [step.id, "response"])) }));
+    setTabs(previous => ({
+      ...previous,
+      ...Object.fromEntries(result.steps.filter(shouldExpandResult).map(step => [step.id, "response"])),
+    }));
   }, [result]);
   useEffect(() => {
     if (!focusRequest) return;
@@ -125,95 +177,232 @@ export function ScenarioSteps({ preview, result, resultPreview, catalogs, bindin
     target?.scrollIntoView({ block: "center", behavior: "smooth" });
     target?.querySelector<HTMLElement>(".api-scn-step-head")?.focus({ preventScroll: true });
   }, [focusRequest, steps]);
-  const toggle = (stepId: string) => setOpenSteps(previous => {
-    const next = new Set(previous);
-    if (next.has(stepId)) next.delete(stepId);
-    else next.add(stepId);
-    return next;
-  });
+  const toggle = (stepId: string) =>
+    setOpenSteps(previous => {
+      const next = new Set(previous);
+      if (next.has(stepId)) next.delete(stepId);
+      else next.add(stepId);
+      return next;
+    });
   const allOpen = steps.length > 0 && steps.every(step => openSteps.has(step.id));
   // Name the server on each step only when the scenario calls more than one.
   const multiServer = usesManyServers(steps);
   const missingGlobals = new Set((preview.executionIssues ?? []).flatMap(issue => missingGlobalIssue(issue)?.name ?? []));
   const checksScenario = resultPreview?.scenario ?? preview.scenario;
-  return <section className="api-scn-steps" aria-label="시나리오 단계">
-    <header className="api-scn-steps-heading">
-      <h3>단계</h3><span className="api-scn-steps-count">{steps.length}</span>
-      <span className="api-scn-steps-meta">{meta}</span>
-      {running && onStop && <button type="button" className="api-scn-stop" onClick={onStop}>실행 중단</button>}
-      <button type="button" className="api-scn-text-button" disabled={!steps.length} onClick={() => setOpenSteps(allOpen ? new Set() : new Set(steps.map(step => step.id)))}>{allOpen ? "모두 접기" : "모두 펼치기"}</button>
-    </header>
-    <div ref={list} className="api-scn-step-list">
-      {steps.map((step, index) => {
-        const runStep = runSteps.get(step.id);
-        const operation = operationForStep(step, catalogs, bindings);
-        const reference = operation
-          ? `${operation.method.toUpperCase()} ${operation.path}`
-          : "operationId" in step.api ? step.api.operationId : `${step.api.method} ${step.api.path}`;
-        const [method, ...pathParts] = reference.split(" ");
-        const template = pathParts.join(" ");
-        const status = runStep?.status.toLowerCase() ?? (running ? progress?.currentId === step.id ? "running" : "waiting" : undefined);
-        const called = calledPath(runStep?.request?.url, template);
-        // Never sent because an earlier step failed: one line instead of empty request and response boxes.
-        const skipped = status === "skipped" && !runStep?.request && runStep?.httpStatus === undefined;
-        const failed = Boolean(runStep && shouldExpandResult(runStep));
-        const open = openSteps.has(step.id);
-        const name = runStep?.name ?? step.name ?? operation?.summary ?? step.id;
-        const flowText = valueFlowText(preview.scenario, index);
-        const counts = [
-          { label: "요청", count: configuredFields(preview.scenario, index).length },
-          { label: "저장", count: step.extract.length },
-          { label: "검증", count: step.expect?.length ?? 0 },
-        ].filter(item => item.count > 0).map(item => `${item.label} ${item.count}`);
-        const passedChecks = runStep?.checks?.filter(check => check.passed).length ?? 0;
-        const metaText = runStep
-          ? [runStep.httpStatus ? `HTTP ${runStep.httpStatus}` : runStatusName(status!), ...(runStep.checks?.length ? [`검증 ${passedChecks}/${runStep.checks.length}`] : []), ...(skipped ? [] : [`${runStep.durationMs}ms`])].join(" · ")
-          : running ? status === "running" ? "실행 중…" : "대기" : counts.join(" · ");
-        const showPayload = Boolean(runStep && !skipped);
-        const tab = showPayload ? tabs[step.id] ?? "response" : "settings";
-        const tabList: StepTab[] = showPayload ? ["settings", "request", "response"] : ["settings"];
-        const bodyId = `${id}-step-${index}`;
-        return <div key={step.id} className={`api-scn-step${status ? ` is-${status}` : ""}${failed ? " is-problem" : ""}${open ? " is-open" : ""}`}>
-          <button type="button" className="api-scn-step-head" aria-expanded={open} aria-controls={bodyId} aria-label={`${index + 1}단계 ${name}`} title={called !== template ? `명세 경로 ${template}` : name} onClick={() => toggle(step.id)}>
-            <span className="api-scn-step-index">{status === "passed" ? "✓" : index + 1}</span>
-            <span className="api-method" data-method={method}>{method}</span>
-            <span className="api-scn-step-main">
-              <span className="api-scn-step-path"><code>{called}</code>{multiServer && <ServerTag server={step.server} names={serverNames} />}</span>
-              <small>{name}</small>
-            </span>
-            {failed && <span className="api-scn-step-fail" title={runStep?.error}><span aria-hidden="true" />{status === "blocked" ? runStatusName(status) : "실패"}</span>}
-            <span className={`api-scn-step-meta${status === "passed" ? " is-passed" : ""}`}>{metaText}</span>
-            <Icon name="expand_more" size={18} className="api-scn-step-caret" />
+  return (
+    <section className="api-scn-steps" aria-label="시나리오 단계">
+      <header className="api-scn-steps-heading">
+        <h3>단계</h3>
+        <span className="api-scn-steps-count">{steps.length}</span>
+        <span className="api-scn-steps-meta">{meta}</span>
+        {running && onStop && (
+          <button type="button" className="api-scn-stop" onClick={onStop}>
+            실행 중단
           </button>
-          <div id={bodyId} className="api-scn-step-body" hidden={!open}>
-            {flowText && <p className="api-scn-step-flow">값 연결 <code>{flowText}</code></p>}
-            {runStep?.error && <p className="api-warning">{runStep.error}</p>}
-            {runStep && <RunChecks runStep={runStep} step={(resultPreview ?? preview).scenario.steps.find(candidate => candidate.id === runStep.id)} scenario={checksScenario} />}
-            {skipped && <p className="api-run-payload-empty">앞 단계가 실패해 이 단계는 실행하지 않았습니다.</p>}
-            {tabList.length > 1 && <div className="api-scn-tabs" role="tablist" aria-label={`${index + 1}단계 보기`}>{tabList.map(item => <button type="button" key={item} id={`${bodyId}-${item}-tab`} role="tab" aria-controls={`${bodyId}-${item}`} tabIndex={tab === item ? 0 : -1} aria-selected={tab === item} onKeyDown={event => {
-              const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-              if (!direction && event.key !== "Home" && event.key !== "End") return;
-              event.preventDefault();
-              const next = event.key === "Home" ? tabList[0] : event.key === "End" ? tabList[tabList.length - 1] : tabList[(tabList.indexOf(item) + direction + tabList.length) % tabList.length];
-              setTabs(previous => ({ ...previous, [step.id]: next }));
-              document.getElementById(`${bodyId}-${next}-tab`)?.focus();
-            }} onClick={() => setTabs(previous => ({ ...previous, [step.id]: item }))}>{stepTabLabels[item]}</button>)}</div>}
-            <div className="api-scn-tab-panel api-step-summary-view" role={tabList.length > 1 ? "tabpanel" : undefined} id={`${bodyId}-settings`} aria-labelledby={tabList.length > 1 ? `${bodyId}-settings-tab` : undefined} aria-label="설정" hidden={tab !== "settings"}>
-              <ScenarioStepSummary onConfigureGlobal={onConfigureGlobal} scenario={preview.scenario} stepIndex={index} operation={operation} catalog={catalogs[bindings[step.server] ?? step.server]} missingGlobals={missingGlobals} />
+        )}
+        <button
+          type="button"
+          className="api-scn-text-button"
+          disabled={!steps.length}
+          onClick={() => setOpenSteps(allOpen ? new Set() : new Set(steps.map(step => step.id)))}
+        >
+          {allOpen ? "모두 접기" : "모두 펼치기"}
+        </button>
+      </header>
+      <div ref={list} className="api-scn-step-list">
+        {steps.map((step, index) => {
+          const runStep = runSteps.get(step.id);
+          const operation = operationForStep(step, catalogs, bindings);
+          const reference = operation
+            ? `${operation.method.toUpperCase()} ${operation.path}`
+            : "operationId" in step.api
+              ? step.api.operationId
+              : `${step.api.method} ${step.api.path}`;
+          const [method, ...pathParts] = reference.split(" ");
+          const template = pathParts.join(" ");
+          const status = runStep?.status.toLowerCase() ?? (running ? (progress?.currentId === step.id ? "running" : "waiting") : undefined);
+          const called = calledPath(runStep?.request?.url, template);
+          // Never sent because an earlier step failed: one line instead of empty request and response boxes.
+          const skipped = status === "skipped" && !runStep?.request && runStep?.httpStatus === undefined;
+          const failed = Boolean(runStep && shouldExpandResult(runStep));
+          const open = openSteps.has(step.id);
+          const name = runStep?.name ?? step.name ?? operation?.summary ?? step.id;
+          const flowText = valueFlowText(preview.scenario, index);
+          const counts = [
+            { label: "요청", count: configuredFields(preview.scenario, index).length },
+            { label: "저장", count: step.extract.length },
+            { label: "검증", count: step.expect?.length ?? 0 },
+          ]
+            .filter(item => item.count > 0)
+            .map(item => `${item.label} ${item.count}`);
+          const passedChecks = runStep?.checks?.filter(check => check.passed).length ?? 0;
+          const metaText = runStep
+            ? [
+                runStep.httpStatus ? `HTTP ${runStep.httpStatus}` : runStatusName(status!),
+                ...(runStep.checks?.length ? [`검증 ${passedChecks}/${runStep.checks.length}`] : []),
+                ...(skipped ? [] : [`${runStep.durationMs}ms`]),
+              ].join(" · ")
+            : running
+              ? status === "running"
+                ? "실행 중…"
+                : "대기"
+              : counts.join(" · ");
+          const showPayload = Boolean(runStep && !skipped);
+          const tab = showPayload ? (tabs[step.id] ?? "response") : "settings";
+          const tabList: StepTab[] = showPayload ? ["settings", "request", "response"] : ["settings"];
+          const bodyId = `${id}-step-${index}`;
+          return (
+            <div
+              key={step.id}
+              className={`api-scn-step${status ? ` is-${status}` : ""}${failed ? " is-problem" : ""}${open ? " is-open" : ""}`}
+            >
+              <button
+                type="button"
+                className="api-scn-step-head"
+                aria-expanded={open}
+                aria-controls={bodyId}
+                aria-label={`${index + 1}단계 ${name}`}
+                title={called !== template ? `명세 경로 ${template}` : name}
+                onClick={() => toggle(step.id)}
+              >
+                <span className="api-scn-step-index">{status === "passed" ? "✓" : index + 1}</span>
+                <span className="api-method" data-method={method}>
+                  {method}
+                </span>
+                <span className="api-scn-step-main">
+                  <span className="api-scn-step-path">
+                    <code>{called}</code>
+                    {multiServer && <ServerTag server={step.server} names={serverNames} />}
+                  </span>
+                  <small>{name}</small>
+                </span>
+                {failed && (
+                  <span className="api-scn-step-fail" title={runStep?.error}>
+                    <span aria-hidden="true" />
+                    {status === "blocked" ? runStatusName(status) : "실패"}
+                  </span>
+                )}
+                <span className={`api-scn-step-meta${status === "passed" ? " is-passed" : ""}`}>{metaText}</span>
+                <Icon name="expand_more" size={18} className="api-scn-step-caret" />
+              </button>
+              <div id={bodyId} className="api-scn-step-body" hidden={!open}>
+                {flowText && (
+                  <p className="api-scn-step-flow">
+                    값 연결 <code>{flowText}</code>
+                  </p>
+                )}
+                {runStep?.error && <p className="api-warning">{runStep.error}</p>}
+                {runStep && (
+                  <RunChecks
+                    runStep={runStep}
+                    step={(resultPreview ?? preview).scenario.steps.find(candidate => candidate.id === runStep.id)}
+                    scenario={checksScenario}
+                  />
+                )}
+                {skipped && <p className="api-run-payload-empty">앞 단계가 실패해 이 단계는 실행하지 않았습니다.</p>}
+                {tabList.length > 1 && (
+                  <div className="api-scn-tabs" role="tablist" aria-label={`${index + 1}단계 보기`}>
+                    {tabList.map(item => (
+                      <button
+                        type="button"
+                        key={item}
+                        id={`${bodyId}-${item}-tab`}
+                        role="tab"
+                        aria-controls={`${bodyId}-${item}`}
+                        tabIndex={tab === item ? 0 : -1}
+                        aria-selected={tab === item}
+                        onKeyDown={event => {
+                          const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                          if (!direction && event.key !== "Home" && event.key !== "End") return;
+                          event.preventDefault();
+                          const next =
+                            event.key === "Home"
+                              ? tabList[0]
+                              : event.key === "End"
+                                ? tabList[tabList.length - 1]
+                                : tabList[(tabList.indexOf(item) + direction + tabList.length) % tabList.length];
+                          setTabs(previous => ({ ...previous, [step.id]: next }));
+                          document.getElementById(`${bodyId}-${next}-tab`)?.focus();
+                        }}
+                        onClick={() => setTabs(previous => ({ ...previous, [step.id]: item }))}
+                      >
+                        {stepTabLabels[item]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div
+                  className="api-scn-tab-panel api-step-summary-view"
+                  role={tabList.length > 1 ? "tabpanel" : undefined}
+                  id={`${bodyId}-settings`}
+                  aria-labelledby={tabList.length > 1 ? `${bodyId}-settings-tab` : undefined}
+                  aria-label="설정"
+                  hidden={tab !== "settings"}
+                >
+                  <ScenarioStepSummary
+                    onConfigureGlobal={onConfigureGlobal}
+                    scenario={preview.scenario}
+                    stepIndex={index}
+                    operation={operation}
+                    catalog={catalogs[bindings[step.server] ?? step.server]}
+                    missingGlobals={missingGlobals}
+                  />
+                </div>
+                {showPayload && runStep && (
+                  <>
+                    <div
+                      className="api-scn-tab-panel api-run-payload"
+                      role="tabpanel"
+                      id={`${bodyId}-request`}
+                      aria-labelledby={`${bodyId}-request-tab`}
+                      aria-label="요청"
+                      hidden={tab !== "request"}
+                    >
+                      {runStep.request && (
+                        <p className="api-run-payload-meta">
+                          <strong>{runStep.request.method.toUpperCase()}</strong> <code>{runStep.request.url}</code>
+                        </p>
+                      )}
+                      {!runStep.request ? (
+                        <p className="api-run-payload-empty">이 단계는 요청을 전송하지 않았습니다.</p>
+                      ) : (
+                        <PayloadParts body={runStep.request.body} headers={runStep.request.headers} empty="헤더·본문 없음" />
+                      )}
+                    </div>
+                    <div
+                      className="api-scn-tab-panel api-run-payload"
+                      role="tabpanel"
+                      id={`${bodyId}-response`}
+                      aria-labelledby={`${bodyId}-response-tab`}
+                      aria-label="응답"
+                      hidden={tab !== "response"}
+                    >
+                      <p className="api-run-payload-meta">
+                        {runStep.httpStatus !== undefined && (
+                          <strong className={runStep.httpStatus < 400 ? "is-ok" : "is-error"}>HTTP {runStep.httpStatus}</strong>
+                        )}
+                        <span>{runStep.durationMs}ms</span>
+                        {runStep.inputs ? (
+                          <span>
+                            입력 {runStep.inputs.filter(input => input.provided).length}/{runStep.inputs.length}
+                          </span>
+                        ) : runStep.input ? (
+                          <span>입력 {runStep.input.provided ? "완료" : "없음"}</span>
+                        ) : null}
+                      </p>
+                      {runStep.headers !== undefined || runStep.body !== undefined ? (
+                        <PayloadParts body={runStep.body} headers={runStep.headers} empty="본문 없음" />
+                      ) : (
+                        <p className="api-run-payload-empty">응답이 없습니다.</p>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
-            {showPayload && runStep && <>
-              <div className="api-scn-tab-panel api-run-payload" role="tabpanel" id={`${bodyId}-request`} aria-labelledby={`${bodyId}-request-tab`} aria-label="요청" hidden={tab !== "request"}>
-                {runStep.request && <p className="api-run-payload-meta"><strong>{runStep.request.method.toUpperCase()}</strong> <code>{runStep.request.url}</code></p>}
-                {!runStep.request ? <p className="api-run-payload-empty">이 단계는 요청을 전송하지 않았습니다.</p> : <PayloadParts body={runStep.request.body} headers={runStep.request.headers} empty="헤더·본문 없음" />}
-              </div>
-              <div className="api-scn-tab-panel api-run-payload" role="tabpanel" id={`${bodyId}-response`} aria-labelledby={`${bodyId}-response-tab`} aria-label="응답" hidden={tab !== "response"}>
-                <p className="api-run-payload-meta">{runStep.httpStatus !== undefined && <strong className={runStep.httpStatus < 400 ? "is-ok" : "is-error"}>HTTP {runStep.httpStatus}</strong>}<span>{runStep.durationMs}ms</span>{runStep.inputs ? <span>입력 {runStep.inputs.filter(input => input.provided).length}/{runStep.inputs.length}</span> : runStep.input ? <span>입력 {runStep.input.provided ? "완료" : "없음"}</span> : null}</p>
-                {runStep.headers !== undefined || runStep.body !== undefined ? <PayloadParts body={runStep.body} headers={runStep.headers} empty="본문 없음" /> : <p className="api-run-payload-empty">응답이 없습니다.</p>}
-              </div>
-            </>}
-          </div>
-        </div>;
-      })}
-    </div>
-  </section>;
+          );
+        })}
+      </div>
+    </section>
+  );
 }

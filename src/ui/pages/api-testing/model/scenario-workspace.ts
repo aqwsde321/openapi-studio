@@ -2,7 +2,11 @@ import { parseScenario, type Json, type Scenario } from "../../../../core/shared
 import type { SavedApiScenario } from "../../../../core/shared/workspace";
 import { scenarioSearch, type SearchableScenario } from "../../../entities/api-testing/lib/scenario-search";
 
-export function filterScenarios(items: SavedApiScenario[], query: string, baseUrl: string): {
+export function filterScenarios(
+  items: SavedApiScenario[],
+  query: string,
+  baseUrl: string,
+): {
   items: SavedApiScenario[];
   reasons: Map<string, string>;
 } {
@@ -15,9 +19,13 @@ export function filterScenarios(items: SavedApiScenario[], query: string, baseUr
       searchable = {
         ...searchable,
         description: scenario.description,
-        apis: [...new Set(scenario.steps.map(step => "operationId" in step.api
-          ? step.api.operationId
-          : `${step.api.method.toUpperCase()} ${step.api.path}`))],
+        apis: [
+          ...new Set(
+            scenario.steps.map(step =>
+              "operationId" in step.api ? step.api.operationId : `${step.api.method.toUpperCase()} ${step.api.path}`,
+            ),
+          ),
+        ],
       };
     } catch {
       // An invalid draft still belongs in name and group searches.
@@ -27,7 +35,9 @@ export function filterScenarios(items: SavedApiScenario[], query: string, baseUr
     if (query.trim()) {
       const text = [
         ...(reason.description ? ["설명"] : []),
-        ...(reason.apis.length ? [`API ${reason.apis.slice(0, 2).join(", ")}${reason.apis.length > 2 ? ` 외 ${reason.apis.length - 2}개` : ""}`] : []),
+        ...(reason.apis.length
+          ? [`API ${reason.apis.slice(0, 2).join(", ")}${reason.apis.length > 2 ? ` 외 ${reason.apis.length - 2}개` : ""}`]
+          : []),
       ].join(" · ");
       if (text) reasons.set(item.id, text);
     }
@@ -66,8 +76,7 @@ function finiteJson(value: Json): boolean {
 export function parseRunInputs(definitions: Scenario["inputs"], values: Record<string, string>): Record<string, Json> {
   const parsed: Array<[string, Json]> = [];
   for (const [name, definition] of Object.entries(definitions)) {
-    const label = "label" in definition && typeof definition.label === "string" && definition.label.trim()
-      ? definition.label.trim() : name;
+    const label = "label" in definition && typeof definition.label === "string" && definition.label.trim() ? definition.label.trim() : name;
     const text = Object.hasOwn(values, name) ? values[name] : "";
     if (!text.trim()) {
       if (definition.required) throw new Error(`${label}: 필수 입력값을 입력하세요.`);
@@ -78,8 +87,11 @@ export function parseRunInputs(definitions: Scenario["inputs"], values: Record<s
       continue;
     }
     let value: Json;
-    try { value = JSON.parse(text) as Json; }
-    catch { throw new Error(`${label}: ${inputTypeLabel[definition.type]} 입력은 JSON 형식으로 입력하세요.`); }
+    try {
+      value = JSON.parse(text) as Json;
+    } catch {
+      throw new Error(`${label}: ${inputTypeLabel[definition.type]} 입력은 JSON 형식으로 입력하세요.`);
+    }
     const actualType = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
     if (actualType !== definition.type) throw new Error(`${label}: ${inputTypeLabel[definition.type]} 형식으로 입력하세요.`);
     if (!finiteJson(value)) throw new Error(`${label}: 유한한 숫자만 입력할 수 있습니다.`);

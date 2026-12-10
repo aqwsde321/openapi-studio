@@ -10,7 +10,8 @@ export type QueryParameterShape = {
 export function supportsQueryParameter(parameter: QueryParameterShape): boolean {
   const style = parameter.style ?? "form";
   if (parameter.type === "array") return ["form", "spaceDelimited", "pipeDelimited"].includes(style);
-  if (parameter.type === "object") return ["form", "deepObject"].includes(style) && !(style === "deepObject" && parameter.explode === false);
+  if (parameter.type === "object")
+    return ["form", "deepObject"].includes(style) && !(style === "deepObject" && parameter.explode === false);
   return ["form", "simple"].includes(style);
 }
 

@@ -4,9 +4,15 @@ export function buildMultipart(input: Multipart): { body: FormData; trace: Recor
   const parts = multipartSchema.parse(input);
   const body = new FormData();
   const trace = parts.map(part => {
-    if (part.kind === "text") { body.append(part.name, part.value); return { name: part.name, value: part.value }; }
+    if (part.kind === "text") {
+      body.append(part.name, part.value);
+      return { name: part.name, value: part.value };
+    }
     const file = part.file;
-    const bytes = file.source.kind === "inline" ? Uint8Array.from(atob(file.source.base64), char => char.charCodeAt(0)) : new TextEncoder().encode(generateUpload(file.source.format, file.source.size));
+    const bytes =
+      file.source.kind === "inline"
+        ? Uint8Array.from(atob(file.source.base64), char => char.charCodeAt(0))
+        : new TextEncoder().encode(generateUpload(file.source.format, file.source.size));
     if (bytes.length > maxUploadBytes) throw new Error("파일은 5MB 이하만 지원합니다");
     body.append(part.name, new Blob([new Uint8Array(bytes)], { type: file.type }), file.name);
     return { name: part.name, filename: file.name, type: file.type, size: bytes.length };
