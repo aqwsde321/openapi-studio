@@ -282,10 +282,15 @@ test("multiple downloaded files or an unexpected tarball filename are rejected",
   }
 });
 
-test("main CI builds and runs unit tests without E2E, while tag publishing consumes its verified package", () => {
+test("CI verifies main pushes and PRs with unit and E2E tests, while tag publishing consumes the main-push package", () => {
   const ci = YAML.parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
   const publish = YAML.parse(readFileSync(new URL("../.github/workflows/publish.yml", import.meta.url), "utf8"));
-  assert.deepEqual(ci.on, { push: { branches: ["main"] } });
+  assert.deepEqual(ci.on, { push: { branches: ["main"] }, pull_request: { branches: ["main"] } });
+  const e2eSteps = ci.jobs.e2e.steps as Array<{ run?: string }>;
+  const e2eBuild = e2eSteps.findIndex(step => step.run === "npm run build");
+  const browsers = e2eSteps.findIndex(step => step.run?.includes("playwright install --with-deps chromium"));
+  const e2e = e2eSteps.findIndex(step => step.run === "npm run test:e2e");
+  assert.ok(e2eBuild >= 0 && browsers >= 0 && e2e > e2eBuild && e2e > browsers, "E2E needs built dist assets and a browser");
   assert.deepEqual(publish.on, { push: { tags: ["v*"] } });
   const ciSteps = ci.jobs.verify.steps as Array<{ run?: string; uses?: string; with?: Record<string, unknown> }>;
   const unit = ciSteps.findIndex(step => step.run === "npm test");
@@ -295,6 +300,9 @@ test("main CI builds and runs unit tests without E2E, while tag publishing consu
   const upload = ciSteps.find(step => step.with?.name === "npm-package-${{ github.sha }}-${{ github.run_attempt }}");
   assert.ok(upload?.uses?.startsWith("actions/upload-artifact@"));
   assert.equal(upload?.with?.["if-no-files-found"], "error");
+  const packStep = ciSteps[pack] as { if?: string };
+  assert.equal(packStep.if, "github.event_name == 'push'", "PR runs never store a release package");
+  assert.equal((upload as { if?: string }).if, "github.event_name == 'push'");
   const publishSteps = publish.jobs.publish.steps as Array<{ run?: string; uses?: string; with?: Record<string, unknown> }>;
   assert.ok(publishSteps.some(step => step.uses?.startsWith("actions/download-artifact@")));
   assert.ok(publishSteps.some(step => step.run?.includes('npm publish "$PACKAGE_TARBALL" --ignore-scripts')));

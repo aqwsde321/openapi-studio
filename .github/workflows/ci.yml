@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -17,13 +19,17 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run format:check
       - run: npm run build
       - run: npm test
+      # Publish (.github/workflows/publish.yml) only consumes packages from main push runs.
       - name: Pack verified release
+        if: github.event_name == 'push'
         run: |
           mkdir -p "$RUNNER_TEMP/npm-package"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/npm-package"
       - name: Store verified release
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: npm-package-${{ github.sha }}-${{ github.run_attempt }}
@@ -31,3 +37,28 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # E2E specs read built assets from dist/.
+      - run: npm run build
+      # tests/run-e2e.mjs keeps browsers in node_modules (PLAYWRIGHT_BROWSERS_PATH=0).
+      - name: Install Playwright browser
+        run: PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Store Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
