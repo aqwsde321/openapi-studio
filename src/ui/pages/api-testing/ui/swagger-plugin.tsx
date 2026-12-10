@@ -4,7 +4,14 @@ import { docInputFromRequest } from "../../../../core/shared/doc-inputs";
 import { RequestAuthPanel } from "../../../features/api-testing/configure-request-auth/index";
 import { DescriptionMarkdown } from "./DescriptionMarkdown";
 import { Icon } from "../../../shared/ui/Icon";
-import { type SwaggerMap, type SwaggerSystem, type Selection, type MutableRef, type SwaggerComponent } from "../model/swagger-types";
+import {
+  type SwaggerMap,
+  type SwaggerSystem,
+  type Selection,
+  type MutableRef,
+  type SwaggerComponent,
+  type SwaggerUntyped,
+} from "../model/swagger-types";
 import { deepLinkQuiet, updateDeepLinkHash, withoutDeepLink } from "../lib/swagger-deep-link";
 import {
   explainApiSearch,
@@ -23,6 +30,9 @@ import {
   responseFromError,
   tagNames,
 } from "../lib/swagger-request";
+
+/** Props swagger-ui hands a wrapped component: its own plus the whole system. */
+type SwaggerProps = SwaggerUntyped;
 
 export const submitMethods = ["get", "put", "post", "delete", "options", "head", "patch"];
 export function createSwaggerPlugin(options: {
@@ -108,7 +118,7 @@ export function createSwaggerPlugin(options: {
     }
     return fields.get(`${method.toUpperCase()} ${path}`) ?? { parameters: [], bodyFields: [] };
   };
-  const searchable = (method: string, path: string, tag: string, operation: any): SearchableOperation => ({
+  const searchable = (method: string, path: string, tag: string, operation: SwaggerUntyped): SearchableOperation => ({
     method,
     path,
     tag,
@@ -142,7 +152,7 @@ export function createSwaggerPlugin(options: {
     return value;
   };
   const openAuthorize = () => {
-    const system = options.systemRef.current as any;
+    const system = options.systemRef.current;
     system?.authActions.showDefinitions(system.authSelectors.definitionsToAuthorize());
   };
   let searchPhrase = "";
@@ -162,8 +172,8 @@ export function createSwaggerPlugin(options: {
   // Mark the searched words in tag names, paths, summaries and parameter names without touching
   // Swagger's DOM (CSS Custom Highlight API; skipped where unsupported).
   const highlightSearch = () => {
-    const registry = (globalThis.CSS as any)?.highlights as Map<string, unknown> | undefined;
-    const HighlightType = (globalThis as any).Highlight;
+    const registry = (globalThis.CSS as { highlights?: Map<string, unknown> } | undefined)?.highlights;
+    const HighlightType = (globalThis as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
     if (!registry || !HighlightType) return;
     const terms = highlightTerms(parseApiSearch(searchPhrase, options.baseUrlRef.current));
     if (!terms.length) {
@@ -189,30 +199,31 @@ export function createSwaggerPlugin(options: {
     }
     registry.set("studio-api-search", new HighlightType(...ranges));
   };
-  const filterOperations = (taggedOps: any, phrase: string) => {
+  // Immutable.js structures from swagger-ui: tag -> group { operations: List<op> }.
+  const filterOperations = (taggedOps: SwaggerUntyped, phrase: string): SwaggerUntyped => {
     const baseUrl = options.baseUrlRef.current;
     const search = parseApiSearch(phrase, baseUrl);
     if (!search.terms.length) return taggedOps;
     return taggedOps
-      .map((group: any, tag: string) =>
+      .map((group: SwaggerUntyped, tag: string) =>
         group.set(
           "operations",
-          group.get("operations").filter((op: any) => {
+          group.get("operations").filter((op: SwaggerUntyped) => {
             return matchesApiSearch(searchable(op.get("method"), op.get("path"), tag, op.get("operation")), search);
           }),
         ),
       )
-      .filter((group: any) => group.get("operations").size > 0);
+      .filter((group: SwaggerUntyped) => group.get("operations").size > 0);
   };
   return () => ({
     fn: {
-      opsFilter: (taggedOps: any, phrase: string) => filterOperations(taggedOps, phrase),
+      opsFilter: (taggedOps: SwaggerUntyped, phrase: string) => filterOperations(taggedOps, phrase),
     },
     wrapComponents: {
       // The page header already owns the title and version. Keep spec details in a disclosure.
       // InfoContainer, not info: OAS 3.1 specs swap in their own info component.
       InfoContainer: (Original: SwaggerComponent) =>
-        function CompactInfo(props: any) {
+        function CompactInfo(props: SwaggerProps) {
           const [open, setOpen] = useState(false);
           const id = useId();
           const info = props.specSelectors?.info?.();
@@ -239,7 +250,7 @@ export function createSwaggerPlugin(options: {
           );
         },
       parameters: (Original: SwaggerComponent) =>
-        function RememberedParameters(props: any) {
+        function RememberedParameters(props: SwaggerProps) {
           const [path, method] = (props.pathMethod ?? []) as string[];
           const key = path && method ? `${method.toUpperCase()} ${path}` : "";
           const [remembered, setRemembered] = useState(() => Boolean(key && options.docInputsRef.current[key]));
@@ -278,15 +289,15 @@ export function createSwaggerPlugin(options: {
           );
         },
       DeepLink: (Original: SwaggerComponent) =>
-        function AccessibleDeepLink(props: any) {
+        function AccessibleDeepLink(props: SwaggerProps) {
           return <Original {...props} enabled />;
         },
       Markdown: (Original: SwaggerComponent) =>
-        function InteractiveDescription(props: any) {
+        function InteractiveDescription(props: SwaggerProps) {
           return <DescriptionMarkdown Original={Original} {...props} />;
         },
       AuthorizeBtnContainer: () =>
-        function WorkspaceAuthorize(props: any) {
+        function WorkspaceAuthorize(props: SwaggerProps) {
           const Button = props.getComponent("authorizeBtn");
           const shown = !!props.authSelectors.shownDefinitions();
           useEffect(() => {
@@ -303,7 +314,7 @@ export function createSwaggerPlugin(options: {
           );
         },
       FilterContainer: (Original: SwaggerComponent) =>
-        function SearchOperations(props: any) {
+        function SearchOperations(props: SwaggerProps) {
           const root = useRef<HTMLDivElement>(null);
           // Tags start folded (every open operation slows typing); a search opens the tags it matches.
           const filter = props.layoutSelectors?.currentFilter?.();
@@ -335,7 +346,7 @@ export function createSwaggerPlugin(options: {
             return () => {
               observer.disconnect();
               window.clearTimeout(timer);
-              (globalThis.CSS as any)?.highlights?.delete("studio-api-search");
+              (globalThis.CSS as { highlights?: Map<string, unknown> } | undefined)?.highlights?.delete("studio-api-search");
             };
           }, []);
           useLayoutEffect(() => {
@@ -372,7 +383,7 @@ export function createSwaggerPlugin(options: {
           const count =
             phrase && system
               ? (filterOperations(system.specSelectors.taggedOperations(), phrase)?.valueSeq?.().toArray?.() ?? []).reduce(
-                  (sum: number, group: any) => sum + group.get("operations").size,
+                  (sum: number, group: SwaggerUntyped) => sum + group.get("operations").size,
                   0,
                 )
               : null;
@@ -415,7 +426,7 @@ export function createSwaggerPlugin(options: {
       // The summary's copy button copies `GET /path` rather than the bare path: pasted into a search
       // box it finds exactly this operation even when the path has other methods.
       CopyToClipboardBtn: (Original: SwaggerComponent) =>
-        function CopyWithMethod(props: any) {
+        function CopyWithMethod(props: SwaggerProps) {
           const host = useRef<HTMLSpanElement>(null);
           const [method, setMethod] = useState("");
           useLayoutEffect(() => {
@@ -434,7 +445,7 @@ export function createSwaggerPlugin(options: {
           );
         },
       authorizationPopup: () =>
-        function GlobalAuthorization(props: any) {
+        function GlobalAuthorization(props: SwaggerProps) {
           const closeButton = useRef<HTMLButtonElement>(null);
           useEffect(() => {
             const previous = document.activeElement;
@@ -476,7 +487,7 @@ export function createSwaggerPlugin(options: {
           );
         },
       operation: (Original: SwaggerComponent) =>
-        function AccessibleOperation(props: any) {
+        function AccessibleOperation(props: SwaggerProps) {
           const host = useRef<HTMLDivElement>(null);
           const operation = props.operation as SwaggerMap | undefined;
           const path = textValue(mapValue(operation, "path"));
@@ -550,7 +561,7 @@ export function createSwaggerPlugin(options: {
           );
         },
       parameterRow: (Original: SwaggerComponent) =>
-        function AccessibleParameterRow(props: any) {
+        function AccessibleParameterRow(props: SwaggerProps) {
           const rawParam = props.rawParam as SwaggerMap | undefined;
           const name = textValue(mapValue(rawParam, "name"));
           const location = textValue(mapValue(rawParam, "in"));
@@ -568,7 +579,7 @@ export function createSwaggerPlugin(options: {
           return <Original {...props} />;
         },
       liveResponse: (Original: SwaggerComponent) =>
-        function AccessibleLiveResponse(props: any) {
+        function AccessibleLiveResponse(props: SwaggerProps) {
           const connected = useDocsAuth();
           const status = props.response?.get?.("status");
           return (
@@ -600,7 +611,7 @@ export function createSwaggerPlugin(options: {
         },
       // The docs' calls carry the connected token; show it in curl by its global's name, never the value.
       curl: (Original: SwaggerComponent) =>
-        function CurlWithAuth(props: any) {
+        function CurlWithAuth(props: SwaggerProps) {
           const connected = useDocsAuth();
           const request =
             connected && props.request?.setIn
@@ -610,12 +621,12 @@ export function createSwaggerPlugin(options: {
         },
       // Lock icons on each API follow the same connection as the Authorize button.
       authorizeOperationBtn: (Original: SwaggerComponent) =>
-        function OperationLock(props: any) {
+        function OperationLock(props: SwaggerProps) {
           const connected = useDocsAuth();
           return <Original {...props} isAuthorized={Boolean(connected)} />;
         },
       responses: (Original: SwaggerComponent) =>
-        function AccessibleResponses(props: any) {
+        function AccessibleResponses(props: SwaggerProps) {
           return (
             <div role="region" aria-label="Responses 응답 명세">
               <Original {...props} />
@@ -623,7 +634,7 @@ export function createSwaggerPlugin(options: {
           );
         },
       RequestBodyEditor: (Original: SwaggerComponent) =>
-        function AccessibleRequestBodyEditor(props: any) {
+        function AccessibleRequestBodyEditor(props: SwaggerProps) {
           const containerRef = useRef<HTMLDivElement>(null);
           useLayoutEffect(() => {
             containerRef.current?.querySelector("textarea")?.setAttribute("aria-label", "요청 본문 JSON");
@@ -639,8 +650,8 @@ export function createSwaggerPlugin(options: {
       layout: {
         wrapActions: {
           show:
-            (original: (...args: any[]) => unknown) =>
-            (...args: any[]) => {
+            (original: (...args: unknown[]) => unknown) =>
+            (...args: unknown[]) => {
               const result = original(...args);
               if (!deepLinkQuiet()) updateDeepLinkHash(args[0], args[1]);
               return result;

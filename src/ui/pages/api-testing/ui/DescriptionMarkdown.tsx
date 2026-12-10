@@ -1,8 +1,9 @@
-import { memo, useEffect, useId, useMemo, useRef, useState, type ComponentType } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import DOMPurify from "dompurify";
 
 import { loadMermaid as loadEngine, mermaidEnabled } from "../lib/mermaid-engine";
+import { type SwaggerComponent } from "../model/swagger-types";
 
 type DiagramDefinition = { source: string; title: string };
 
@@ -199,7 +200,7 @@ export function Diagram({ source, title }: DiagramDefinition) {
 }
 
 /** Keep Swagger's HTML sanitization; render only explicit Mermaid blocks separately. */
-function DescriptionMarkdownView({ Original, source, ...props }: { Original: ComponentType<any>; source?: string; [key: string]: any }) {
+function DescriptionMarkdownView({ Original, source, ...props }: { Original: SwaggerComponent; source?: string; [key: string]: unknown }) {
   const root = useRef<HTMLDivElement>(null);
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const prepared = useMemo(() => {

@@ -20,13 +20,13 @@ export function readOpenApi(source: string): ApiCatalog {
     const ref = label(obj.$ref);
     if (!ref.startsWith("#/")) throw new Error("외부 $ref는 지원하지 않습니다. 하나의 문서로 묶어 가져오세요");
     if (seen.includes(ref)) throw new Error("순환 참조를 이 위치에서 해석할 수 없습니다");
-    let target: any = root;
+    let target: unknown = root;
     for (const key of ref
       .slice(2)
       .split("/")
       .map(k => k.replace(/~1/g, "/").replace(/~0/g, "~"))) {
       if (!target || !Object.hasOwn(target, key)) throw new Error("명세의 $ref 대상을 찾을 수 없습니다");
-      target = target[key];
+      target = (target as Record<string, unknown>)[key];
     }
     return deref(target, [...seen, ref]);
   };

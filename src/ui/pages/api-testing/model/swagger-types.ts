@@ -1,5 +1,12 @@
 import { type ComponentType } from "react";
 
+/**
+ * swagger-ui ships no types for its plugin APIs: wrapped components get their own props merged with
+ * the whole system (selectors, actions, getComponent), and spec data arrives as Immutable.js values.
+ * Those stay deliberately loose behind this one alias.
+ */
+export type SwaggerUntyped = any;
+
 export type SwaggerMap = {
   get: (key: string, notSetValue?: unknown) => unknown;
   keySeq?: () => { toArray: () => unknown[] };
@@ -7,7 +14,9 @@ export type SwaggerMap = {
 };
 
 export type SwaggerSystem = {
-  getComponent: (name: string) => ComponentType<any>;
+  getComponent: (name: string) => SwaggerComponent;
+  authActions: { showDefinitions: (definitions: unknown) => unknown };
+  authSelectors: { definitionsToAuthorize: () => unknown };
   layoutActions: { show: (key: string[], shown: boolean) => void; updateFilter: (filter: string) => void };
   specActions: {
     changeParam: (pathMethod: string[], name: string, location: string, value: unknown) => unknown;
@@ -29,4 +38,4 @@ export type SwaggerSystem = {
 export type Selection = { path: string; method: string };
 export type SwaggerDeepLinkKey = ["operations-tag", string] | ["operations", string, string];
 export type MutableRef<T> = { current: T };
-export type SwaggerComponent = ComponentType<any>;
+export type SwaggerComponent = ComponentType<SwaggerUntyped>;

@@ -1,9 +1,9 @@
 declare module "swagger-ui-react" {
-  type SwaggerPlugin = (...args: any[]) => any;
+  type SwaggerPlugin = (...args: unknown[]) => unknown;
 
   type SwaggerUIProps = {
     spec?: Record<string, unknown>;
-    onComplete?: (system: any) => void;
+    onComplete?: (system: unknown) => void;
     plugins?: SwaggerPlugin[];
     docExpansion?: "list" | "full" | "none";
     deepLinking?: boolean;

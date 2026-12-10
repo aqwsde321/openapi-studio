@@ -352,6 +352,8 @@ export function parseScenario(source: string): Scenario {
     };
   });
   if (problems.length) throw new ScenarioFormatError([...new Set(problems)].join("\n"));
+  // Validate (and fill defaults) before expanding links so schema errors win over link errors;
+  // expandStepReferences validates again after rewriting.
   return expandStepReferences(
     scenarioSchema.parse({
       version: 1,
@@ -373,12 +375,15 @@ export function linkVariableName(source: string): string {
   return /^[A-Za-z]/.test(name) ? name : `v_${name}`;
 }
 
-function mapStrings(value: any, change: (text: string) => string): any {
-  if (typeof value === "string") return change(value);
-  if (Array.isArray(value)) return value.map(item => mapStrings(item, change));
-  if (value && typeof value === "object")
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mapStrings(item, change)]));
-  return value;
+/** Rewrites every string inside a JSON-like value; the shape (and so the type) is unchanged. */
+function mapStrings<T>(value: T, change: (text: string) => string): T {
+  const visit = (item: unknown): unknown => {
+    if (typeof item === "string") return change(item);
+    if (Array.isArray(item)) return item.map(visit);
+    if (item && typeof item === "object") return Object.fromEntries(Object.entries(item).map(([key, entry]) => [key, visit(entry)]));
+    return item;
+  };
+  return visit(value) as T;
 }
 
 function expandStepReferences(scenario: Scenario): Scenario {
@@ -420,9 +425,8 @@ function expandStepReferences(scenario: Scenario): Scenario {
   return scenarioSchema.parse({ ...scenario, steps, valueBindings: bindings });
 }
 
-/** Compact authoring format. Keep identities when saving an existing editor document. */
 /**
- * The one authoring format used by people, the AI and saved files:
+ * Writes the one authoring format used by people, the AI and saved files:
  * earlier-step values as {{steps.N.…}}, step inputs as {{inputs.name}}, no step ids.
  * preserveIds keeps the scenario id (saved files); internal link names never appear.
  */
@@ -515,7 +519,6 @@ export function expectedValueText(value: Json | undefined): string {
   return JSON.stringify(value);
 }
 
-/** A step check in words: `target` (what is checked) and `rule`; no expectation = the automatic 2xx check. */
 /** An expected value that is exactly a value link, in words ("2단계 요청 name"); undefined for plain values. */
 export function linkedValueLabel(scenario: Pick<Scenario, "steps" | "valueBindings"> | undefined, value: unknown): string | undefined {
   const name = typeof value === "string" ? /^\{\{vars\.([A-Za-z][A-Za-z0-9_]*)\}\}$/.exec(value)?.[1] : undefined;
@@ -532,6 +535,7 @@ export function linkedValueLabel(scenario: Pick<Scenario, "steps" | "valueBindin
   return `${step + 1}단계 ${binding.source === "request" ? "요청" : "응답"} ${where}`;
 }
 
+/** A step check in words: `target` (what is checked) and `rule`; no expectation = the automatic 2xx check. */
 export function describeCheck(
   expectation?: {
     source: "status" | "body" | "header";
