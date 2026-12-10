@@ -1,7 +1,18 @@
 import { z } from "zod";
 import { ApiRunner } from "../core/execution";
 import { GlobalStore, atPointer } from "../core/variables";
-import { parseScenario, stringifyScenario, scenarioSchema, scenarioStepInputs, type Json, type Scenario } from "../core/shared/scenario";
+import {
+  globalName,
+  isBearerToken,
+  isVariableName,
+  matchesOperation,
+  parseScenario,
+  scenarioInputType,
+  scenarioSchema,
+  stepAuth,
+  type Json,
+  type Scenario,
+} from "../core/shared/scenario";
 import type {
   ApiCatalog,
   ApiTestingBridge,
@@ -100,20 +111,18 @@ export class BrowserWorkspace {
     const produced = new Set<string>();
     for (const [index, step] of scenario.steps.entries()) {
       const label = `${index + 1}단계 · ${step.name || step.id}`;
-      const matches = this.catalog.operations.filter(op =>
-        "operationId" in step.api ? op.operationId === step.api.operationId : op.method === step.api.method && op.path === step.api.path,
-      );
+      const matches = this.catalog.operations.filter(op => matchesOperation(op, step.api));
       // A step whose API is gone is reported once, but its globals still count so later steps are not blamed for it.
       const op = matches.length === 1 ? matches[0] : undefined;
       if (!op) issues.push(`${label}: 현재 API 명세에서 API를 찾을 수 없습니다`);
       if (op) issues.push(...op.warnings.map(warning => `${label}: ${warning}`));
-      const auth = step.auth === "none" ? undefined : (step.auth ?? scenario.auth);
+      const auth = stepAuth(scenario, step);
       if (auth) {
-        const name = auth.slice(8);
+        const name = globalName(auth);
         if (Object.keys(step.request.headers ?? {}).some(key => key.toLowerCase() === "authorization"))
           issues.push(`${label}: 인증과 Authorization 헤더가 중복됩니다`);
         if (!available.has(name)) executionIssues.push(`${label}: 인증 전역변수 '${name}' 값이 없습니다. 전역변수에서 설정하세요`);
-        else if (!produced.has(name) && (typeof globals[name] !== "string" || !/^[A-Za-z0-9._~+/-]+=*$/.test(globals[name] as string)))
+        else if (!produced.has(name) && !isBearerToken(globals[name]))
           executionIssues.push(`${label}: 인증 전역변수 '${name}'는 Bearer 접두사 없는 토큰 문자열이어야 합니다`);
       }
       for (const p of op?.parameters.filter(p => p.required && p.location !== "cookie") ?? []) {
@@ -138,7 +147,7 @@ export class BrowserWorkspace {
         if (!available.has(match[1])) executionIssues.push(`${label}: 전역변수 '${match[1]}' 값이 없습니다. 전역변수에서 설정하세요`);
       for (const extraction of step.extract)
         if (extraction.target.startsWith("globals.")) {
-          const name = extraction.target.slice(8);
+          const name = globalName(extraction.target);
           available.add(name);
           produced.add(name);
         }
@@ -169,9 +178,7 @@ export class BrowserWorkspace {
         resolveRef: ref =>
           ref.startsWith("#/") && this.catalog.spec !== undefined ? atPointer(this.catalog.spec, ref.slice(1)) : undefined,
         resolveOperation: (_server, api) => {
-          const op = this.catalog.operations.filter(op =>
-            "operationId" in api ? op.operationId === api.operationId : op.method === api.method && op.path === api.path,
-          );
+          const op = this.catalog.operations.filter(op => matchesOperation(op, api));
           if (op.length !== 1) throw new Error("API 명세가 변경되었습니다");
           return op[0];
         },
@@ -192,7 +199,7 @@ export class BrowserWorkspace {
       const written = new Set(
         scenario.steps
           .filter(step => completed.has(step.id))
-          .flatMap(step => step.extract.filter(e => e.target.startsWith("globals.")).map(e => e.target.slice(8))),
+          .flatMap(step => step.extract.filter(e => e.target.startsWith("globals.")).map(e => globalName(e.target))),
       );
       await this.storage.update(data => {
         for (const name of written) if (Object.hasOwn(after, name)) data.globals[name] = after[name];
@@ -213,13 +220,13 @@ export class BrowserWorkspace {
     listGlobals: async () =>
       Object.entries((await this.storage.read()).globals).map(([name, value]) => ({
         name,
-        type: value === null ? "null" : Array.isArray(value) ? "array" : typeof value,
+        type: scenarioInputType(value),
         displayValue: typeof value === "string" ? value : JSON.stringify(value),
       })),
     setGlobals: async (_scope, values) => {
       this.idle();
       const entries = Object.entries(values);
-      if (!entries.length || entries.some(([name, value]) => !/^[A-Za-z][A-Za-z0-9_]*$/.test(name) || typeof value !== "string"))
+      if (!entries.length || entries.some(([name, value]) => !isVariableName(name) || typeof value !== "string"))
         throw new Error("변수 이름과 값을 확인하세요");
       await this.storage.update(data => {
         this.idle();
@@ -228,7 +235,7 @@ export class BrowserWorkspace {
     },
     setGlobal: async (_scope, name, value) => {
       this.idle();
-      if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) throw new Error("변수 이름을 확인하세요");
+      if (!isVariableName(name)) throw new Error("변수 이름을 확인하세요");
       const parsed = z.json().parse(value);
       await this.storage.update(data => {
         data.globals[name] = parsed;
@@ -296,12 +303,12 @@ export class BrowserWorkspace {
       const definition = pending.request;
       if (definition.required && (submission.value === null || (typeof submission.value === "string" && !submission.value.trim())))
         throw new Error("필수 입력값을 입력하세요");
-      const actualType = Array.isArray(submission.value) ? "array" : typeof submission.value;
-      if (submission.value !== null && actualType !== definition.type) throw new Error("입력값 형식이 올바르지 않습니다");
+      if (submission.value !== null && scenarioInputType(submission.value) !== definition.type)
+        throw new Error("입력값 형식이 올바르지 않습니다");
       this.pending = null;
       pending.resolve(submission.value);
     },
-  } as ApiTestingBridge;
+  };
   destroy() {
     this.projectLoad?.abort();
     this.cancel();

@@ -7,6 +7,8 @@ import { responseFields } from "../lib/response-fields";
 import { GlobalVariableSetupLink } from "./GlobalVariableSetupLink";
 import {
   expectedValueText,
+  globalName,
+  stepAuth,
   linkedValueLabel,
   verificationOperatorLabels,
   verificationSourceLabels,
@@ -49,7 +51,7 @@ export function ScenarioStepSummary({
   onConfigureGlobal,
 }: ScenarioStepSummaryProps) {
   const step = scenario.steps[stepIndex];
-  const auth = step.auth === "none" ? undefined : (step.auth ?? scenario.auth);
+  const auth = stepAuth(scenario, step);
   const fieldOrder = new Map<string, number>();
   const areaForParameter = (location: string) =>
     location === "path" ? "pathParams" : location === "header" ? "headers" : location === "cookie" ? "cookies" : "query";
@@ -73,7 +75,7 @@ export function ScenarioStepSummary({
   const availableGlobals = new Set(globals ?? []);
   scenario.steps.slice(0, stepIndex).forEach(previous =>
     previous.extract.forEach(extract => {
-      if (extract.target.startsWith("globals.")) availableGlobals.add(extract.target.slice(8));
+      if (extract.target.startsWith("globals.")) availableGlobals.add(globalName(extract.target));
     }),
   );
   const isMissingGlobal = (field: (typeof fields)[number]) =>
@@ -129,7 +131,7 @@ export function ScenarioStepSummary({
     <>
       {(auth || step.auth === "none") && (
         <p className="api-field-help">
-          인증: {auth ? `Bearer · ${auth.slice(8)}${step.auth ? " (개별 설정)" : " (기본값)"}` : "없음 (개별 설정)"}
+          인증: {auth ? `Bearer · ${globalName(auth)}${step.auth ? " (개별 설정)" : " (기본값)"}` : "없음 (개별 설정)"}
         </p>
       )}
       {!auth && step.auth !== "none" && !fields.length && !step.extract.length && !step.expect?.length && <p>설정 없음</p>}
@@ -174,7 +176,7 @@ export function ScenarioStepSummary({
             }
             entries={step.extract.map(extract => {
               const isGlobal = extract.target.startsWith("globals.");
-              const target = isGlobal ? extract.target.slice(8) : extract.target.replace(/^vars\./, "");
+              const target = isGlobal ? globalName(extract.target) : extract.target.replace(/^vars\./, "");
               const responseField =
                 extract.pointer !== undefined
                   ? `response:${extract.source ?? "body"}:${extract.pointer}`

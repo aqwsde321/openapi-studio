@@ -1,4 +1,4 @@
-import { parseScenario, type Json, type Scenario } from "../../../../core/shared/scenario";
+import { apiLabel, parseScenario, type Json, type Scenario } from "../../../../core/shared/scenario";
 import type { SavedApiScenario } from "../../../../core/shared/workspace";
 import { scenarioSearch, type SearchableScenario } from "../../../entities/api-testing/lib/scenario-search";
 
@@ -19,13 +19,7 @@ export function filterScenarios(
       searchable = {
         ...searchable,
         description: scenario.description,
-        apis: [
-          ...new Set(
-            scenario.steps.map(step =>
-              "operationId" in step.api ? step.api.operationId : `${step.api.method.toUpperCase()} ${step.api.path}`,
-            ),
-          ),
-        ],
+        apis: [...new Set(scenario.steps.map(step => apiLabel(step.api)))],
       };
     } catch {
       // An invalid draft still belongs in name and group searches.

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { DEFAULT_TOKEN_NAME, defaultTokenChoice } from "../lib/defaults";
 import type { ApiGlobal, ApiScope, ApiTestingBridge } from "../../../../../core/shared/workspace";
+import { isVariableName } from "../../../../../core/shared/scenario";
 
 const NEW_TOKEN = "\u0000new";
 
@@ -83,7 +84,7 @@ export function RequestAuthPanel({ scope, bridge }: { scope: ApiScope; bridge: A
             }
             if (!token.trim() || /\s/.test(token) || /^Bearer\b/i.test(token)) throw new Error("Bearer 접두사·공백 없이 토큰만 입력하세요");
             const name = tokenName.trim();
-            if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) throw new Error("이름은 영문으로 시작하는 영문·숫자·밑줄을 사용하세요");
+            if (!isVariableName(name)) throw new Error("이름은 영문으로 시작하는 영문·숫자·밑줄을 사용하세요");
             // Same name = overwrite, so pasting a fresh token doesn't pile up variables.
             await bridge.setGlobal({ projectId: scope.projectId }, name, token);
             await bridge.setRequestAuth(scope, name);

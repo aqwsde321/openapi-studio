@@ -178,6 +178,36 @@ export function scenarioStepInputs(step: Scenario["steps"][number]): ScenarioInp
   return [...(step.input ? [step.input] : []), ...(step.inputs ?? [])];
 }
 
+/** Names used for inputs, globals and value links. */
+export const variableNamePattern = /^[A-Za-z][A-Za-z0-9_]*$/;
+export const isVariableName = (name: string): boolean => variableNamePattern.test(name);
+
+/** A Bearer token as sent in the Authorization header: no prefix, no spaces. */
+export const isBearerToken = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9._~+/-]+=*$/.test(value);
+
+/** The global's name in a `globals.name` reference (auth, extract targets). */
+export const globalName = (reference: string): string => reference.slice("globals.".length);
+
+/** The `globals.name` a step authenticates with: its own setting, else the scenario default; "none" turns it off. */
+export function stepAuth(scenario: Pick<Scenario, "auth">, step: Pick<Scenario["steps"][number], "auth">): string | undefined {
+  return step.auth === "none" ? undefined : (step.auth ?? scenario.auth);
+}
+
+/** Whether a catalog operation is the one a step's api names (by operationId, or method and path). */
+export function matchesOperation(
+  operation: { operationId?: string; method: string; path: string },
+  api: Scenario["steps"][number]["api"],
+): boolean {
+  return "operationId" in api
+    ? operation.operationId === api.operationId
+    : operation.path === api.path && operation.method.toUpperCase() === api.method.toUpperCase();
+}
+
+/** A step's api in words: its operationId, or "METHOD /path". */
+export function apiLabel(api: Scenario["steps"][number]["api"]): string {
+  return "operationId" in api ? api.operationId : `${api.method.toUpperCase()} ${api.path}`;
+}
+
 export function scenarioStepLabel(step: { id: string; name?: string }): string {
   return step.name?.trim() || step.id;
 }

@@ -1,7 +1,7 @@
 // Read-only view of a scenario's steps together with its latest run result.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { ApiCatalog, ApiScenarioPreview, ApiScenarioResult } from "../../../../core/shared/workspace";
-import { describeCheck, type Scenario } from "../../../../core/shared/scenario";
+import { apiLabel, describeCheck, matchesOperation, type Scenario } from "../../../../core/shared/scenario";
 import { missingGlobalIssue } from "../../../../core/shared/preflight-issues";
 import { ScenarioStepSummary } from "./ScenarioStepSummary";
 import { JsonCode } from "./JsonCode";
@@ -70,11 +70,7 @@ export function operationForStep(
   catalogs: Record<string, ApiCatalog | null>,
   bindings: Record<string, string>,
 ) {
-  return catalogs[bindings[step.server] ?? step.server]?.operations.find(operation =>
-    "operationId" in step.api
-      ? operation.operationId === step.api.operationId
-      : operation.path === step.api.path && operation.method.toUpperCase() === step.api.method.toUpperCase(),
-  );
+  return catalogs[bindings[step.server] ?? step.server]?.operations.find(operation => matchesOperation(operation, step.api));
 }
 
 /** Values a step takes from earlier steps, and what it saves for later ones, in one short line. */
@@ -213,11 +209,7 @@ export function ScenarioSteps({
         {steps.map((step, index) => {
           const runStep = runSteps.get(step.id);
           const operation = operationForStep(step, catalogs, bindings);
-          const reference = operation
-            ? `${operation.method.toUpperCase()} ${operation.path}`
-            : "operationId" in step.api
-              ? step.api.operationId
-              : `${step.api.method} ${step.api.path}`;
+          const reference = operation ? `${operation.method.toUpperCase()} ${operation.path}` : apiLabel(step.api);
           const [method, ...pathParts] = reference.split(" ");
           const template = pathParts.join(" ");
           const status = runStep?.status.toLowerCase() ?? (running ? (progress?.currentId === step.id ? "running" : "waiting") : undefined);

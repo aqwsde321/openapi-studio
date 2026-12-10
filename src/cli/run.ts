@@ -1,6 +1,15 @@
 import { ApiRunner } from "../core/execution";
 import { readOpenApi } from "../core/openapi";
-import { parseScenario, scenarioStepInputs, type Json, type Scenario } from "../core/shared/scenario";
+import {
+  apiLabel,
+  globalName,
+  matchesOperation,
+  parseScenario,
+  scenarioStepInputs,
+  stepAuth,
+  type Json,
+  type Scenario,
+} from "../core/shared/scenario";
 import type { ApiResponse, ApiScenarioResult } from "../core/shared/workspace";
 import { atPointer, GlobalStore } from "../core/variables";
 import { failureReport } from "../ui/entities/api-testing/lib/failure-report";
@@ -77,21 +86,16 @@ function preflight(scenario: Scenario, catalog: ReturnType<typeof readOpenApi>, 
     available = new Set(Object.keys(globals).filter(name => globals[name] !== ""));
   scenario.steps.forEach((step, index) => {
     const label = `${index + 1}단계 · ${step.name || step.id}`;
-    const matches = catalog.operations.filter(op =>
-      "operationId" in step.api ? op.operationId === step.api.operationId : op.method === step.api.method && op.path === step.api.path,
-    );
-    if (matches.length !== 1)
+    const matches = catalog.operations.filter(op => matchesOperation(op, step.api));
+    if (matches.length !== 1) issues.push(`${label}: 명세에서 API를 찾을 수 없습니다 (${apiLabel(step.api)})`);
+    const auth = stepAuth(scenario, step);
+    if (auth && !available.has(globalName(auth)))
       issues.push(
-        `${label}: 명세에서 API를 찾을 수 없습니다 (${"operationId" in step.api ? step.api.operationId : `${step.api.method} ${step.api.path}`})`,
-      );
-    const auth = step.auth === "none" ? undefined : (step.auth ?? scenario.auth);
-    if (auth && !available.has(auth.slice(8)))
-      issues.push(
-        `${label}: 인증 전역변수 '${auth.slice(8)}' 값이 없습니다. --global ${auth.slice(8)}=값 으로 넘기거나 앞 단계에서 추출하세요`,
+        `${label}: 인증 전역변수 '${globalName(auth)}' 값이 없습니다. --global ${globalName(auth)}=값 으로 넘기거나 앞 단계에서 추출하세요`,
       );
     for (const match of JSON.stringify([step.request, step.expect]).matchAll(/\{\{globals\.([A-Za-z][A-Za-z0-9_]*)\}\}/g))
       if (!available.has(match[1])) issues.push(`${label}: 전역변수 '${match[1]}' 값이 없습니다`);
-    for (const extraction of step.extract) if (extraction.target.startsWith("globals.")) available.add(extraction.target.slice(8));
+    for (const extraction of step.extract) if (extraction.target.startsWith("globals.")) available.add(globalName(extraction.target));
   });
   return [...new Set(issues)];
 }
@@ -124,10 +128,7 @@ export async function runScenarioSource(options: RunOptions): Promise<RunReport>
     runId: "cli",
     fetch: guardedFetch(options.fetch ?? globalThis.fetch, options.allowHosts),
     resolveRef: ref => (ref.startsWith("#/") && catalog.spec !== undefined ? atPointer(catalog.spec, ref.slice(1)) : undefined),
-    resolveOperation: (_server, api) =>
-      catalog.operations.find(op =>
-        "operationId" in api ? op.operationId === api.operationId : op.method === api.method && op.path === api.path,
-      )!,
+    resolveOperation: (_server, api) => catalog.operations.find(op => matchesOperation(op, api))!,
     onRequest: (request, id) => details.set(id, { ...details.get(id), request }),
     onResponse: (response, id) => details.set(id, { ...details.get(id), ...response }),
     onVariables: value => {

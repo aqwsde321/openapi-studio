@@ -10,6 +10,9 @@ import {
   type Scenario,
   type Json,
   type ScenarioInputRequest,
+  stepAuth,
+  globalName,
+  isBearerToken,
   type ValueBinding,
 } from "./shared/scenario";
 import type { ApiRequestTrace } from "./shared/workspace";
@@ -82,12 +85,6 @@ class SafeCheckFailure extends Error {
   }
 }
 
-function jsonType(value: unknown): string {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return "array";
-  return typeof value;
-}
-
 type SchemaNode = Record<string, unknown>;
 const isRecord = (value: unknown): value is SchemaNode => value !== null && typeof value === "object" && !Array.isArray(value);
 type RefResolver = (ref: string) => Json | undefined;
@@ -143,7 +140,7 @@ function allowedTypes(node: SchemaNode, resolveRef: RefResolver | undefined, dep
 }
 
 function matchesType(value: unknown, type: string): boolean {
-  return type === "integer" ? typeof value === "number" && Number.isInteger(value) : jsonType(value) === type;
+  return type === "integer" ? typeof value === "number" && Number.isInteger(value) : scenarioInputType(value as Json) === type;
 }
 
 function requestBindingHint(scenario: Scenario, field: string, value: unknown): string {
@@ -179,8 +176,8 @@ function validateRequestBody(
       const expected = types.filter(type => type !== "null").join(" 또는 ") || "null";
       throw new RequestValueError(
         path === "body"
-          ? `요청 본문 형식 오류: 명세는 ${expected}인데 현재 ${jsonType(value)}입니다.`
-          : `요청값 형식 오류: ${path}는 ${expected}이어야 하지만 현재 ${jsonType(value)}입니다.${hint}`,
+          ? `요청 본문 형식 오류: 명세는 ${expected}인데 현재 ${scenarioInputType(value)}입니다.`
+          : `요청값 형식 오류: ${path}는 ${expected}이어야 하지만 현재 ${scenarioInputType(value)}입니다.${hint}`,
       );
     }
     if (value === null) return;
@@ -397,13 +394,12 @@ export class ApiRunner {
             appendQueryParameter(url, key, v, parameter);
           }
           const headers = new Headers(req.headers);
-          const auth = step.auth === "none" ? undefined : (step.auth ?? scenario.auth);
+          const auth = stepAuth(scenario, step);
           if (auth) {
             if (headers.has("authorization")) throw new Error("단계 인증과 Authorization 헤더가 중복됩니다. 하나만 설정하세요");
-            const variable = auth.slice("globals.".length);
+            const variable = globalName(auth);
             const token = context.globals[variable];
-            if (typeof token !== "string" || !/^[A-Za-z0-9._~+/-]+=*$/.test(token))
-              throw new MissingValue(`인증 전역변수 '${variable}'에 유효한 토큰이 없습니다`);
+            if (!isBearerToken(token)) throw new MissingValue(`인증 전역변수 '${variable}'에 유효한 토큰이 없습니다`);
             headers.set("Authorization", `Bearer ${token}`);
           }
           validateBrowserHeaders(headers, req.cookies ?? {});
@@ -479,7 +475,7 @@ export class ApiRunner {
             if (v === undefined)
               throw new SafeCheckFailure(
                 { kind: "extraction", source: extraction.source },
-                `응답 저장 실패: ${extraction.source === "header" ? `응답 헤더 '${extraction.header}'` : `응답 본문 ${extraction.pointer || "전체"}`}에 값이 없어 ${extraction.target.startsWith("globals.") ? `전역변수 ${extraction.target.slice(8)}` : `값 변수 ${extraction.target.slice(5)}`}에 저장하지 못했습니다.`,
+                `응답 저장 실패: ${extraction.source === "header" ? `응답 헤더 '${extraction.header}'` : `응답 본문 ${extraction.pointer || "전체"}`}에 값이 없어 ${extraction.target.startsWith("globals.") ? `전역변수 ${globalName(extraction.target)}` : `값 변수 ${extraction.target.slice(5)}`}에 저장하지 못했습니다.`,
               );
             const [scope, key] = extraction.target.split(".");
             Object.defineProperty(scope === "vars" ? vars : globals, key, { value: v, enumerable: true });
@@ -494,7 +490,7 @@ export class ApiRunner {
             aborted: options.signal?.aborted === true,
             httpStatus,
             timeoutMs,
-            auth: step.auth === "none" ? undefined : (step.auth ?? scenario.auth),
+            auth: stepAuth(scenario, step),
           });
           results.push({ ...stepResult(step, status), failure, error: message });
           stopped = scenario.onFailure === "stop" || status === "cancelled";
@@ -571,7 +567,7 @@ function formatDuration(ms: number): string {
 function authHint(httpStatus: number | undefined, auth: string | undefined): string {
   if (httpStatus === 401)
     return auth
-      ? ` · 인증 토큰(${auth.slice("globals.".length)})이 만료됐거나 맞지 않을 수 있습니다`
+      ? ` · 인증 토큰(${globalName(auth)})이 만료됐거나 맞지 않을 수 있습니다`
       : " · 이 단계에 인증이 없습니다. 시나리오 기본 인증이나 단계 인증을 설정하세요";
   if (httpStatus === 403) return " · 이 계정에 권한이 없을 수 있습니다";
   return "";
