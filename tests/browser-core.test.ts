@@ -129,3 +129,28 @@ test("bulk globals merge atomically and reject invalid names and active executio
   await assert.rejects(workspace.bridge.setGlobals(config.scope, { token: "new" }), /실행 중/);
   assert.equal(storage.data.globals.token, "abc");
 });
+test("subscribers hear when a run asks for input and when the request ends, without polling", async () => {
+  const workspace = new BrowserWorkspace(
+    resolveConfiguration({ element: "#app", specUrl: "/demo/openapi.json" }, catalog, "https://backend.test/ui"),
+    catalog,
+    memoryStorage(),
+  );
+  const seen: Array<string | null> = [];
+  const unsubscribe = workspace.subscribePending(() => {
+    const request = workspace.getPendingInput();
+    seen.push(request ? request.name : null);
+    if (request) workspace.cancel();
+  });
+  const { scenario } = await workspace.preview(`name: 입력
+server: backend
+steps:
+  - api: GET /items/{id}
+    inputs: [{ name: itemId, label: 항목 }]
+    pathParams: { id: "{{inputs.itemId}}" }
+`);
+  const result = await workspace.run(scenario, {});
+  unsubscribe();
+  assert.equal(result.status, "cancelled");
+  assert.deepEqual(seen, ["itemId", null]);
+  assert.equal(workspace.getPendingInput(), null);
+});

@@ -40,7 +40,8 @@ export function RunInputModal({
   bridge: ApiTestingBridge;
   /** Where the run is, e.g. the suite scenario name. */
   context?: string;
-  onSubmitted: () => void;
+  /** Called after the value is accepted; not needed when the request source closes the modal itself. */
+  onSubmitted?: () => void;
   onCancel: () => void;
 }) {
   const [value, setValue] = useState("");
@@ -60,7 +61,7 @@ export function RunInputModal({
         name: request.name,
         value: parsed,
       });
-      onSubmitted();
+      onSubmitted?.();
     } catch (cause) {
       setError(errorText(cause));
       setSubmitting(false);

@@ -1,4 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createStore } from "../../../../core/shared/store";
+import { useStore } from "../../../shared/model/use-store";
 import type { ApiCatalog, ApiDocInput, ApiScope, ApiTestingBridge } from "../../../../core/shared/workspace";
 import { docInputFromRequest } from "../../../../core/shared/doc-inputs";
 import { RequestAuthPanel } from "../../../features/api-testing/configure-request-auth/index";
@@ -129,53 +131,28 @@ export function createSwaggerPlugin(options: {
   // The current search, for the operations to explain their match (they don't re-render on a new filter).
   // The global the docs' own calls send as a Bearer token (null = none), shared by the lock icons,
   // curl and the 401 hint; re-read whenever the Authorize dialog closes.
-  let docsAuth: string | null = null;
-  const authListeners = new Set<() => void>();
+  const docsAuth = createStore<string | null>(null);
   const refreshDocsAuth = async () => {
     try {
-      docsAuth = await options.bridgeRef.current.getRequestAuth(options.scopeRef.current);
+      docsAuth.set(await options.bridgeRef.current.getRequestAuth(options.scopeRef.current));
     } catch {
-      docsAuth = null;
+      docsAuth.set(null);
     }
-    for (const listener of authListeners) listener();
   };
-  const useDocsAuth = () => {
-    const [value, setValue] = useState(docsAuth);
-    useEffect(() => {
-      const update = () => setValue(docsAuth);
-      authListeners.add(update);
-      update();
-      return () => {
-        authListeners.delete(update);
-      };
-    }, []);
-    return value;
-  };
+  const useDocsAuth = () => useStore(docsAuth);
   const openAuthorize = () => {
     const system = options.systemRef.current;
     system?.authActions.showDefinitions(system.authSelectors.definitionsToAuthorize());
   };
-  let searchPhrase = "";
-  const searchListeners = new Set<() => void>();
-  const useSearchPhrase = () => {
-    const [phrase, setPhrase] = useState(searchPhrase);
-    useEffect(() => {
-      const update = () => setPhrase(searchPhrase);
-      searchListeners.add(update);
-      update();
-      return () => {
-        searchListeners.delete(update);
-      };
-    }, []);
-    return phrase;
-  };
+  const searchPhrase = createStore("");
+  const useSearchPhrase = () => useStore(searchPhrase);
   // Mark the searched words in tag names, paths, summaries and parameter names without touching
   // Swagger's DOM (CSS Custom Highlight API; skipped where unsupported).
   const highlightSearch = () => {
     const registry = (globalThis.CSS as { highlights?: Map<string, unknown> } | undefined)?.highlights;
     const HighlightType = (globalThis as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
     if (!registry || !HighlightType) return;
-    const terms = highlightTerms(parseApiSearch(searchPhrase, options.baseUrlRef.current));
+    const terms = highlightTerms(parseApiSearch(searchPhrase.get(), options.baseUrlRef.current));
     if (!terms.length) {
       registry.delete("studio-api-search");
       return;
@@ -329,8 +306,7 @@ export function createSwaggerPlugin(options: {
             });
           }, [filter]);
           useEffect(() => {
-            searchPhrase = typeof filter === "string" ? filter : "";
-            for (const listener of searchListeners) listener();
+            searchPhrase.set(typeof filter === "string" ? filter : "");
             highlightSearch();
           }, [filter]);
           // Opening a tag or an operation renders more text to mark.

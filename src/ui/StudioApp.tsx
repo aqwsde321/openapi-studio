@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState } from "react";
-import type { SavedApiScenario, ApiScenarioInputRequest } from "../core/shared/workspace";
+import type { SavedApiScenario } from "../core/shared/workspace";
 import { BrowserWorkspace } from "../browser/workspace";
 import { ApiDocumentation } from "./pages/api-testing/ui/ApiDocumentation";
 import { ApiTestingProviders } from "./pages/api-testing/ui/ApiTestingProviders";
@@ -7,6 +7,7 @@ import { ScenarioWorkspace } from "./pages/api-testing/ui/ScenarioWorkspace";
 import { GlobalVariableMenu } from "./features/api-testing/configure-globals";
 import { Icon } from "./shared/ui/Icon";
 import { tabKeyHandler } from "./shared/ui/tabs";
+import { useStore } from "./shared/model/use-store";
 import { RunInputModal } from "./features/api-testing/submit-run-input";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -41,7 +42,7 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
   const [projectError, setProjectError] = useState("");
   const busy = runningBusy || projectLoading;
   const [error, setError] = useState("");
-  const [pending, setPending] = useState<ApiScenarioInputRequest | null>(null);
+  const pending = useStore({ get: workspace.getPendingInput, subscribe: workspace.subscribePending });
   const refresh = useCallback(async () => setScenarios(await bridge.listScenarios(project.id)), [bridge, project.id]);
   const reloadProject = useCallback(async () => {
     setProjectLoading(true);
@@ -62,14 +63,6 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
   useEffect(() => {
     void reloadProject().catch(error => setError(message(error)));
   }, [reloadProject]);
-  useEffect(() => {
-    if (!busy) {
-      setPending(null);
-      return;
-    }
-    const timer = setInterval(() => setPending(workspace.pending?.request ?? null), 100);
-    return () => clearInterval(timer);
-  }, [busy, workspace]);
   return (
     <ApiTestingProviders projectId={project.id} bridge={bridge}>
       <main className="api-testing-page studio-page">
@@ -162,17 +155,7 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
           />
         )}
         {pending && (
-          <RunInputModal
-            key={pending.requestId}
-            request={pending}
-            scope={scope}
-            bridge={bridge}
-            onSubmitted={() => setPending(null)}
-            onCancel={() => {
-              setPending(null);
-              workspace.cancel();
-            }}
-          />
+          <RunInputModal key={pending.requestId} request={pending} scope={scope} bridge={bridge} onCancel={() => workspace.cancel()} />
         )}
       </main>
     </ApiTestingProviders>

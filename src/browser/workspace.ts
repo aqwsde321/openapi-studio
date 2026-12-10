@@ -25,6 +25,7 @@ import type {
 } from "../core/shared/workspace";
 import { docInputFromRequest } from "../core/shared/doc-inputs";
 import { StudioStorage } from "./storage";
+import { createStore } from "../core/shared/store";
 import { globalIssues, stepIssueLabel } from "../core/shared/preflight";
 import type { resolveConfiguration } from "./config";
 import { loadProjectScenarios, type ProjectScenarioFailure } from "./project-scenarios";
@@ -34,7 +35,16 @@ export class BrowserWorkspace {
   private projectScenarios: SavedApiScenario[] = [];
   private projectLoad: AbortController | null = null;
   active: AbortController | null = null;
-  pending: { request: ApiScenarioInputRequest; resolve: (value: Json | undefined) => void } | null = null;
+  private pendingInput = createStore<{ request: ApiScenarioInputRequest; resolve: (value: Json | undefined) => void } | null>(null);
+  private get pending() {
+    return this.pendingInput.get();
+  }
+  private set pending(value) {
+    this.pendingInput.set(value);
+  }
+  /** The input the running scenario is waiting for (null when none); `subscribePending` tells when it changes. */
+  readonly getPendingInput = (): ApiScenarioInputRequest | null => this.pendingInput.get()?.request ?? null;
+  readonly subscribePending = (listener: () => void): (() => void) => this.pendingInput.subscribe(listener);
   /** Index into config.servers; the docs' Try it out and every scenario run use this server. */
   selected = 0;
   constructor(
