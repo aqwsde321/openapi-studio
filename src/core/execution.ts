@@ -45,6 +45,8 @@ export type RunOptions = {
   signal?: AbortSignal;
   timeoutMs?: number;
   runId?: string;
+  /** Sends the requests; defaults to the global fetch. */
+  fetch?: typeof fetch;
   /** Browser-managed cookies and redirects. */
   credentials?: RequestCredentials;
   requestInput?: (request: ScenarioInputRequest) => Promise<Json | undefined>;
@@ -419,7 +421,7 @@ export class ApiRunner {
             throw new RequestValueError(`${api.method.toUpperCase()} 요청에는 본문을 보낼 수 없습니다. 단계의 요청 본문을 제거하세요.`);
           validateRequestBody(scenario, index, req.body, "bodySchema" in api ? api.bodySchema : undefined, options.resolveRef);
           const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(options.signal ? [options.signal] : [])]);
-          const response = await fetch(url, {
+          const response = await (options.fetch ?? fetch)(url, {
             method: api.method,
             headers,
             body: multipart?.body ?? (req.body === undefined ? undefined : JSON.stringify(req.body)),

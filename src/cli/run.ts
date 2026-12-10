@@ -116,34 +116,29 @@ export async function runScenarioSource(options: RunOptions): Promise<RunReport>
   globals.commit("cli", options.globals ?? {});
   const details = new Map<string, { request?: ApiResponse["request"]; headers?: Record<string, string>; body?: Json }>();
   let variables: Record<string, Json> = {};
-  const original = globalThis.fetch;
-  globalThis.fetch = guardedFetch(options.fetch ?? original, options.allowHosts);
-  try {
-    const result = await new ApiRunner(globals).run(scenario, {
-      projectId: "cli",
-      environment: "cli",
-      servers: { api: { baseUrl: options.baseUrl } },
-      inputs,
-      runId: "cli",
-      resolveRef: ref => (ref.startsWith("#/") && catalog.spec !== undefined ? atPointer(catalog.spec, ref.slice(1)) : undefined),
-      resolveOperation: (_server, api) =>
-        catalog.operations.find(op =>
-          "operationId" in api ? op.operationId === api.operationId : op.method === api.method && op.path === api.path,
-        )!,
-      onRequest: (request, id) => details.set(id, { ...details.get(id), request }),
-      onResponse: (response, id) => details.set(id, { ...details.get(id), ...response }),
-      onVariables: value => {
-        variables = value;
-      },
-    });
-    const full: ApiScenarioResult = { ...result, variables, steps: result.steps.map(step => ({ ...step, ...details.get(step.id) })) };
-    const lines = full.steps.map(
-      (step, index) =>
-        `${step.status === "passed" ? "✓" : step.status === "skipped" ? "-" : "✗"} ${index + 1}단계 · ${step.name} → ${step.httpStatus ? `HTTP ${step.httpStatus}` : step.status} (${step.durationMs}ms)`,
-    );
-    if (full.status === "passed") return { ok: true, report: `${lines.join("\n")}\n\n통과: ${scenario.name}` };
-    return { ok: false, report: `${lines.join("\n")}\n\n${failureReport(scenario, full) || `실패: ${full.status}`}` };
-  } finally {
-    globalThis.fetch = original;
-  }
+  const result = await new ApiRunner(globals).run(scenario, {
+    projectId: "cli",
+    environment: "cli",
+    servers: { api: { baseUrl: options.baseUrl } },
+    inputs,
+    runId: "cli",
+    fetch: guardedFetch(options.fetch ?? globalThis.fetch, options.allowHosts),
+    resolveRef: ref => (ref.startsWith("#/") && catalog.spec !== undefined ? atPointer(catalog.spec, ref.slice(1)) : undefined),
+    resolveOperation: (_server, api) =>
+      catalog.operations.find(op =>
+        "operationId" in api ? op.operationId === api.operationId : op.method === api.method && op.path === api.path,
+      )!,
+    onRequest: (request, id) => details.set(id, { ...details.get(id), request }),
+    onResponse: (response, id) => details.set(id, { ...details.get(id), ...response }),
+    onVariables: value => {
+      variables = value;
+    },
+  });
+  const full: ApiScenarioResult = { ...result, variables, steps: result.steps.map(step => ({ ...step, ...details.get(step.id) })) };
+  const lines = full.steps.map(
+    (step, index) =>
+      `${step.status === "passed" ? "✓" : step.status === "skipped" ? "-" : "✗"} ${index + 1}단계 · ${step.name} → ${step.httpStatus ? `HTTP ${step.httpStatus}` : step.status} (${step.durationMs}ms)`,
+  );
+  if (full.status === "passed") return { ok: true, report: `${lines.join("\n")}\n\n통과: ${scenario.name}` };
+  return { ok: false, report: `${lines.join("\n")}\n\n${failureReport(scenario, full) || `실패: ${full.status}`}` };
 }

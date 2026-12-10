@@ -132,3 +132,17 @@ test("cookies from one response are sent on the next request to the same host", 
   assert.equal((await runScenarioSource({ ...base, source, fetch: impl })).ok, true);
   assert.equal(calls[1].headers.get("cookie"), "sid=xyz");
 });
+
+test("a run never replaces the global fetch, so concurrent runs and other code are unaffected", async () => {
+  const original = globalThis.fetch;
+  const seen: Array<typeof fetch> = [];
+  const impl = (async () => {
+    seen.push(globalThis.fetch);
+    return Response.json({ token: "t", name: "사과" });
+  }) as typeof fetch;
+  const report = await runScenarioSource({ source: yaml, spec, baseUrl: "http://localhost:8080", fetch: impl });
+  assert.equal(report.ok, true);
+  assert.equal(seen.length, 2);
+  assert.ok(seen.every(current => current === original));
+  assert.equal(globalThis.fetch, original);
+});
