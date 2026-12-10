@@ -15,27 +15,14 @@ type Props = {
   selectedId: string | null;
   busy: boolean;
   refreshing: boolean;
-  runSaved: SavedApiScenario | null;
   onBusy: (busy: boolean) => void;
   onSelect: (id: string | null) => void;
   onReloadProject: () => Promise<void>;
-  onRunConsumed: () => void;
 };
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Searchable list and selected scenario detail; storage stays in the browser adapter. */
-export function ScenarioWorkspace({
-  workspace,
-  scenarios,
-  selectedId,
-  busy,
-  refreshing,
-  runSaved,
-  onBusy,
-  onSelect,
-  onReloadProject,
-  onRunConsumed,
-}: Props) {
+export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refreshing, onBusy, onSelect, onReloadProject }: Props) {
   const { scope, project, baseUrl } = workspace.config;
   const bridge = workspace.bridge;
   const globalAccess = useGlobalVariableAccess();
@@ -171,12 +158,6 @@ export function ScenarioWorkspace({
       }
     }
   }, [current, busy, checking, bridge, scope, inputs, onBusy, globalAccess]);
-  useEffect(() => {
-    if (!runSaved || !current || current.id !== runSaved.id || checking || busy || !preview || preview.scenario.id !== current.id) return;
-    onRunConsumed();
-    if (Object.keys(preview.scenario.inputs).length) setNotice("실행 입력을 확인한 뒤 실행을 누르세요.");
-    else void run();
-  }, [runSaved, current, checking, busy, preview, run, onRunConsumed]);
   const refresh = async () => {
     setError("");
     try {

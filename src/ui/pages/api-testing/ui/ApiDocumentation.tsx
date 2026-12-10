@@ -1,7 +1,6 @@
 import { memo, useEffect, useMemo, useRef } from "react";
 import SwaggerUI from "swagger-ui-react";
 import type { ApiCatalog, ApiDocInput, ApiScope, ApiTestingBridge } from "../../../../core/shared/workspace";
-import type { OnRunAction } from "../../../shared/model/run-action";
 import { type SwaggerSystem, type Selection } from "../model/swagger-types";
 import { applyDeepLink, handleSwaggerClick, withoutDeepLink } from "../lib/swagger-deep-link";
 import { buildSpec, tagNames } from "../lib/swagger-request";
@@ -17,7 +16,6 @@ export function ApiDocumentation({
   baseUrl,
   busy,
   onBusy,
-  onRunAction,
 }: {
   catalog: ApiCatalog | null;
   scope: ApiScope;
@@ -25,7 +23,6 @@ export function ApiDocumentation({
   baseUrl: string;
   busy: boolean;
   onBusy: (value: boolean) => void;
-  onRunAction: OnRunAction;
 }) {
   const catalogRef = useRef(catalog);
   const baseUrlRef = useRef(baseUrl);
@@ -56,18 +53,6 @@ export function ApiDocumentation({
 
   const publishSelection = (selection: Selection | null) => {
     selectedRef.current = selection;
-    if (!selection) {
-      onRunAction(null);
-      return;
-    }
-    onRunAction({
-      disabled: busyRef.current,
-      run: () => {
-        const current = systemRef.current;
-        const selected = selectedRef.current;
-        if (current && selected) void current.specActions.execute(selected);
-      },
-    });
   };
   const plugin = useMemo(
     () =>
@@ -114,11 +99,10 @@ export function ApiDocumentation({
 
   useEffect(() => {
     return () => {
-      onRunAction(null);
       if (busyRef.current) void bridge.cancel(scopeRef.current);
       onBusy(false);
     };
-  }, [bridge, onBusy, onRunAction, scope.environmentId, scope.projectId, scope.serverId]);
+  }, [bridge, onBusy, scope.environmentId, scope.projectId, scope.serverId]);
 
   return (
     <section className="api-documentation api-swagger-ui" aria-label="API 문서 목록" onClick={handleSwaggerClick}>

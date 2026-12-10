@@ -8,7 +8,6 @@ import { GlobalVariableMenu } from "./features/api-testing/configure-globals";
 import { Icon } from "./shared/ui/Icon";
 import { RunInputModal } from "./features/api-testing/submit-run-input";
 
-const ignoreRunAction = () => {};
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
@@ -23,7 +22,6 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
   const [tab, setTab] = useState<"docs" | "scenarios">("docs");
   const [scenarios, setScenarios] = useState<SavedApiScenario[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [runSaved, setRunSaved] = useState<SavedApiScenario | null>(null);
   const [runningBusy, setBusy] = useState(false);
   const [projectLoading, setProjectLoading] = useState(false);
   const [projectError, setProjectError] = useState("");
@@ -31,7 +29,6 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState<ApiScenarioInputRequest | null>(null);
   const refresh = useCallback(async () => setScenarios(await bridge.listScenarios(project.id)), [bridge, project.id]);
-  const consumeRun = useCallback(() => setRunSaved(null), []);
   const reloadProject = useCallback(async () => {
     setProjectLoading(true);
     setProjectError("");
@@ -120,15 +117,7 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
           </p>
         )}
         {tab === "docs" && (
-          <ApiDocumentation
-            catalog={workspace.catalog}
-            scope={scope}
-            bridge={bridge}
-            baseUrl={baseUrl}
-            busy={busy}
-            onBusy={setBusy}
-            onRunAction={ignoreRunAction}
-          />
+          <ApiDocumentation catalog={workspace.catalog} scope={scope} bridge={bridge} baseUrl={baseUrl} busy={busy} onBusy={setBusy} />
         )}
         {tab === "scenarios" && (
           <ScenarioWorkspace
@@ -137,11 +126,9 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
             selectedId={selectedId}
             busy={runningBusy}
             refreshing={projectLoading}
-            runSaved={runSaved}
             onBusy={setBusy}
             onSelect={setSelectedId}
             onReloadProject={reloadProject}
-            onRunConsumed={consumeRun}
           />
         )}
         {pending && (
