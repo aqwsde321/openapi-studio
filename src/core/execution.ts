@@ -31,7 +31,7 @@ export type StepResult = {
   failure?: {
     kind: "http" | "assertion" | "extraction" | "request" | "input" | "other";
     source?: "status" | "header" | "body";
-    operator?: "exists" | "equals" | "contains" | "includes";
+    operator?: "exists" | "equals" | "contains";
   };
   input?: InputResult;
   inputs?: InputResult[];
@@ -69,6 +69,8 @@ type ResponseSnapshot = { status: number; headers: Record<string, string>; body:
 type RequestSnapshot = NonNullable<Scenario["steps"][number]["request"]>;
 
 class RequestValueError extends Error {}
+/** A scenario-level input that is missing or has the wrong type; its message names only the input. */
+class ScenarioInputError extends MissingValue {}
 class SafeCheckFailure extends Error {
   constructor(
     readonly failure: NonNullable<StepResult["failure"]>,
@@ -232,7 +234,6 @@ function applyBindings(
   context: Context,
   requests: Map<string, RequestSnapshot>,
   responses: Map<string, ResponseSnapshot>,
-  options: RunOptions,
 ): void {
   const indexes = new Map(scenario.steps.map((step, stepIndex) => [step.id, stepIndex]));
   for (const binding of scenario.valueBindings) {
@@ -311,12 +312,12 @@ export class ApiRunner {
         vars: structuredClone(scenario.vars),
         globals: this.globals.snapshot(options.projectId),
       };
-      for (const [key, definition] of Object.entries(scenario.inputs)) {
+      // Reported as the first step being blocked, like a missing step input, so callers always get a result.
+      const inputProblem = Object.entries(scenario.inputs).find(([key, definition]) => {
         const v = context.inputs[key];
-        if (v === undefined && !definition.required) continue;
-        const type = Array.isArray(v) ? "array" : v === null ? "null" : typeof v;
-        if (type !== definition.type) throw new MissingValue(`입력 누락 또는 타입 오류: ${key}`);
-      }
+        return !(v === undefined && !definition.required) && scenarioInputType(v) !== definition.type;
+      })?.[0];
+      const timeoutMs = options.timeoutMs ?? 30_000;
       const results: StepResult[] = [];
       const requestSnapshots = new Map<string, RequestSnapshot>();
       const responseSnapshots = new Map<string, ResponseSnapshot>();
@@ -338,8 +339,18 @@ export class ApiRunner {
         let httpStatus: number | undefined;
         let checks: CheckResult[] | undefined;
         const inputResults: InputResult[] = [];
+        const stepResult = (current: typeof step, status: Status): StepResult => ({
+          id: current.id,
+          name: scenarioStepLabel(current),
+          status,
+          httpStatus,
+          durationMs: Date.now() - started - waitedMs,
+          ...(checks ? { checks } : {}),
+          ...(inputResults.length === 1 ? { input: inputResults[0] } : inputResults.length > 1 ? { inputs: inputResults } : {}),
+        });
         try {
-          applyBindings(scenario, index, context, requestSnapshots, responseSnapshots, options);
+          if (index === 0 && inputProblem) throw new ScenarioInputError(inputProblem);
+          applyBindings(scenario, index, context, requestSnapshots, responseSnapshots);
           const server = options.servers[step.server];
           if (!server) throw new MissingValue(`API 서버 없음: ${step.server}`);
           const api = options.resolveOperation
@@ -407,7 +418,7 @@ export class ApiRunner {
           if ((req.body !== undefined || multipart) && /^(GET|HEAD)$/i.test(api.method))
             throw new RequestValueError(`${api.method.toUpperCase()} 요청에는 본문을 보낼 수 없습니다. 단계의 요청 본문을 제거하세요.`);
           validateRequestBody(scenario, index, req.body, "bodySchema" in api ? api.bodySchema : undefined, options.resolveRef);
-          const signal = AbortSignal.any([AbortSignal.timeout(options.timeoutMs ?? 30_000), ...(options.signal ? [options.signal] : [])]);
+          const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(options.signal ? [options.signal] : [])]);
           const response = await fetch(url, {
             method: api.method,
             headers,
@@ -475,45 +486,15 @@ export class ApiRunner {
           context.vars = { ...context.vars, ...vars };
           context.globals = { ...context.globals, ...globals };
           this.globals.commit(options.projectId, globals);
-          results.push({
-            id: step.id,
-            name: scenarioStepLabel(step),
-            status: "passed",
-            httpStatus,
-            durationMs: Date.now() - started - waitedMs,
-            ...(checks ? { checks } : {}),
-            ...(inputResults.length === 1 ? { input: inputResults[0] } : inputResults.length > 1 ? { inputs: inputResults } : {}),
-          });
+          results.push(stepResult(step, "passed"));
         } catch (error) {
-          const status = options.signal?.aborted ? "cancelled" : error instanceof MissingValue ? "blocked" : "failed";
-          // Never surface network/library errors that could contain credentials or URLs.
-          results.push({
-            id: step.id,
-            name: scenarioStepLabel(step),
-            status,
+          const { status, failure, message } = describeFailure(error, {
+            aborted: options.signal?.aborted === true,
             httpStatus,
-            durationMs: Date.now() - started - waitedMs,
-            ...(checks ? { checks } : {}),
-            ...(inputResults.length === 1 ? { input: inputResults[0] } : inputResults.length > 1 ? { inputs: inputResults } : {}),
-            failure:
-              error instanceof SafeCheckFailure
-                ? error.failure
-                : { kind: status === "blocked" ? "input" : error instanceof RequestValueError ? "request" : "other" },
-            error:
-              status === "blocked"
-                ? "필수 변수 또는 API 설정이 없습니다"
-                : status === "cancelled"
-                  ? "실행 취소"
-                  : error instanceof RequestValueError || (error instanceof SafeCheckFailure && error.failure.kind === "extraction")
-                    ? error.message
-                    : error instanceof SafeCheckFailure
-                      ? error.failure.kind === "http"
-                        ? `HTTP ${httpStatus} 응답 (2xx 아님)${authHint(httpStatus, step.auth === "none" ? undefined : (step.auth ?? scenario.auth))}`
-                        : "응답 검증 실패"
-                      : httpStatus === undefined
-                        ? "요청을 보내지 못했습니다. 서버 주소·연결 상태나 단계 설정을 확인하세요."
-                        : "응답을 처리하지 못했습니다",
+            timeoutMs,
+            auth: step.auth === "none" ? undefined : (step.auth ?? scenario.auth),
           });
+          results.push({ ...stepResult(step, status), failure, error: message });
           stopped = scenario.onFailure === "stop" || status === "cancelled";
         }
       }
@@ -533,6 +514,55 @@ export class ApiRunner {
       release();
     }
   }
+}
+
+type FailureContext = { aborted: boolean; httpStatus: number | undefined; timeoutMs: number; auth: string | undefined };
+
+/** Status, failure kind and the message shown for a failed step. Network/library errors are never surfaced: they could contain credentials or URLs. */
+function describeFailure(
+  error: unknown,
+  { aborted, httpStatus, timeoutMs, auth }: FailureContext,
+): { status: Status; failure: NonNullable<StepResult["failure"]>; message: string } {
+  if (aborted)
+    return {
+      status: "cancelled",
+      failure: error instanceof SafeCheckFailure ? error.failure : { kind: error instanceof RequestValueError ? "request" : "other" },
+      message: "실행 취소",
+    };
+  if (error instanceof MissingValue)
+    return {
+      status: "blocked",
+      failure: { kind: "input" },
+      message:
+        error instanceof ScenarioInputError ? `실행 입력 누락 또는 타입 오류: ${error.message}` : "필수 변수 또는 API 설정이 없습니다",
+    };
+  if (error instanceof SafeCheckFailure) {
+    const { failure } = error;
+    const message =
+      failure.kind === "extraction"
+        ? error.message
+        : failure.kind === "http"
+          ? `HTTP ${httpStatus} 응답 (2xx 아님)${authHint(httpStatus, auth)}`
+          : "응답 검증 실패";
+    return { status: "failed", failure, message };
+  }
+  if (error instanceof RequestValueError) return { status: "failed", failure: { kind: "request" }, message: error.message };
+  if (error instanceof Error && error.name === "TimeoutError")
+    return {
+      status: "failed",
+      failure: { kind: "other" },
+      message: `${formatDuration(timeoutMs)} 안에 응답이 끝나지 않았습니다. 서버 상태를 확인하거나 제한 시간을 늘리세요.`,
+    };
+  return {
+    status: "failed",
+    failure: { kind: "other" },
+    message:
+      httpStatus === undefined ? "요청을 보내지 못했습니다. 서버 주소·연결 상태나 단계 설정을 확인하세요." : "응답을 처리하지 못했습니다",
+  };
+}
+
+function formatDuration(ms: number): string {
+  return ms < 1000 ? `${ms}ms` : `${Math.round(ms / 100) / 10}초`;
 }
 
 /** What a 401/403 most likely means for this step's authentication setting. */

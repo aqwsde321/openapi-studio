@@ -582,3 +582,74 @@ test("progress reports sequential starts and final failed, skipped and cancelled
   await new ApiRunner().run(scenario, { ...options, signal: AbortSignal.abort() });
   assert.deepEqual(events, [{ completed: 2, total: 2, currentId: null, statuses: ["cancelled", "cancelled"] }]);
 });
+
+test("a timeout says the server did not answer in time, not that the request could not be sent", async () => {
+  const server = createServer((_req, res) => {
+    res.writeHead(200);
+    res.flushHeaders();
+  });
+  const silent = createServer(() => {
+    /* never answers */
+  });
+  await Promise.all([server, silent].map(s => new Promise<void>(r => s.listen(0, "127.0.0.1", r))));
+  const port = (s: typeof server) => (s.address() as { port: number }).port;
+  const scenario = scenarioSchema.parse({
+    version: 1,
+    id: "slow",
+    name: "시간 초과",
+    steps: [{ id: "1", server: "api", api: { method: "GET", path: "/" } }],
+  });
+  try {
+    for (const target of [server, silent]) {
+      const result = await new ApiRunner().run(scenario, {
+        projectId: "p",
+        environment: "dev",
+        timeoutMs: 30,
+        servers: { api: { baseUrl: `http://127.0.0.1:${port(target)}` } },
+      });
+      assert.equal(result.steps[0].status, "failed");
+      assert.match(result.steps[0].error ?? "", /30ms 안에 응답이 끝나지 않았습니다/);
+    }
+  } finally {
+    for (const s of [server, silent]) {
+      s.closeAllConnections();
+      await new Promise<void>(r => s.close(() => r()));
+    }
+  }
+});
+
+test("missing or mistyped scenario inputs block the run instead of throwing", async () => {
+  let hits = 0;
+  const server = createServer((_req, res) => {
+    hits++;
+    res.end("{}");
+  });
+  await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
+  try {
+    const scenario = scenarioSchema.parse({
+      version: 1,
+      id: "inputs",
+      name: "입력",
+      inputs: { amount: { type: "number", required: true } },
+      steps: [1, 2].map(i => ({ id: String(i), server: "api", api: { method: "GET", path: "/" } })),
+    });
+    const options = {
+      projectId: "p",
+      environment: "dev",
+      servers: { api: { baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}` } },
+    };
+    for (const inputs of [{}, { amount: "1" }] as Array<Record<string, string>>) {
+      const result = await new ApiRunner().run(scenario, { ...options, inputs });
+      assert.equal(result.status, "blocked");
+      assert.deepEqual(
+        result.steps.map(s => s.status),
+        ["blocked", "skipped"],
+      );
+      assert.equal(result.steps[0].failure?.kind, "input");
+      assert.match(result.steps[0].error ?? "", /amount/);
+    }
+    assert.equal(hits, 0);
+  } finally {
+    await new Promise<void>(r => server.close(() => r()));
+  }
+});
