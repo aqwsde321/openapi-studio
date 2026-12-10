@@ -565,17 +565,19 @@ export function createSwaggerPlugin(options: {
           const rawParam = props.rawParam as SwaggerMap | undefined;
           const name = textValue(mapValue(rawParam, "name"));
           const location = textValue(mapValue(rawParam, "in"));
+          // The label depends only on the name and location, so every row with them gets it: other
+          // operations can have a parameter of the same name. Runs after each render because the
+          // input only appears once Try it out is on.
           useLayoutEffect(() => {
             if (!name || !location) return;
-            // Avoid allocating and scanning every parameter row for each mounted parameter.
-            const input = document.querySelector<HTMLElement>(
-              `.swagger-ui tr[data-param-name="${CSS.escape(name)}"][data-param-in="${CSS.escape(location)}"] input, .swagger-ui tr[data-param-name="${CSS.escape(name)}"][data-param-in="${CSS.escape(location)}"] textarea, .swagger-ui tr[data-param-name="${CSS.escape(name)}"][data-param-in="${CSS.escape(location)}"] select`,
-            );
-            input?.setAttribute("aria-label", `${location} ${name}`);
-            const row = input?.closest<HTMLElement>("tr");
-            row?.setAttribute("data-studio-param-name", name);
-            row?.setAttribute("data-studio-param-in", location);
-          }, [location, name]);
+            const row = `.swagger-ui tr[data-param-name="${CSS.escape(name)}"][data-param-in="${CSS.escape(location)}"]`;
+            for (const input of document.querySelectorAll<HTMLElement>(`${row} input, ${row} textarea, ${row} select`)) {
+              input.setAttribute("aria-label", `${location} ${name}`);
+              const parent = input.closest<HTMLElement>("tr");
+              parent?.setAttribute("data-studio-param-name", name);
+              parent?.setAttribute("data-studio-param-in", location);
+            }
+          });
           return <Original {...props} />;
         },
       liveResponse: (Original: SwaggerComponent) =>

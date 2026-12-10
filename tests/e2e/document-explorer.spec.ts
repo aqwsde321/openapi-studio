@@ -54,3 +54,30 @@ test("Swagger multi-group operation links survive reload", async ({ page }) => {
   await page.reload();
   await expect(page.locator('.opblock[data-studio-deep-link-tag="공통"]')).toHaveClass(/is-open/);
 });
+
+test("each operation's parameter input is labeled, even when parameters share a name", async ({ page }) => {
+  await page.route("**/demo/openapi.json", async route => {
+    const response = await route.fetch();
+    const spec = await response.json();
+    spec.paths["/orders/{id}"] = {
+      get: {
+        tags: ["항목"],
+        summary: "주문 조회",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: { "200": { description: "OK" } },
+      },
+    };
+    await route.fulfill({ json: spec });
+  });
+  await page.goto("/");
+  await page.getByLabel("API 문서 검색", { exact: true }).fill("{id}");
+  for (const path of ["/items/{id}", "/orders/{id}"]) {
+    const block = page.locator(`.opblock[data-studio-path="${path}"][data-studio-method="get"]`);
+    await block.locator(".opblock-summary-control").click();
+    await block.getByRole("button", { name: "Try it out", exact: true }).click();
+  }
+  for (const path of ["/items/{id}", "/orders/{id}"]) {
+    const block = page.locator(`.opblock[data-studio-path="${path}"][data-studio-method="get"]`);
+    await expect(block.locator('tr[data-param-name="id"] input')).toHaveAttribute("aria-label", "path id");
+  }
+});
