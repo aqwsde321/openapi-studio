@@ -397,3 +397,24 @@ test("API introduction is omitted when the spec has no additional info", async (
   await expect(page.getByRole("button", { name: "API 소개", exact: true })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "API 문서 검색" })).toBeVisible();
 });
+
+test("work tabs follow the tab pattern: tablist, linked panel and arrow keys", async ({ page }) => {
+  await page.goto("/");
+  const tablist = page.getByRole("tablist", { name: "작업 탭" });
+  const docs = tablist.getByRole("tab", { name: /API 문서/ });
+  const scenarios = tablist.getByRole("tab", { name: /시나리오/ });
+  await expect(docs).toHaveAttribute("aria-selected", "true");
+  await expect(docs).toHaveAttribute("tabindex", "0");
+  await expect(scenarios).toHaveAttribute("tabindex", "-1");
+  const panelId = await docs.getAttribute("aria-controls");
+  expect(panelId).toBeTruthy();
+  await expect(page.locator(`#${panelId}`)).toHaveAttribute("role", "tabpanel");
+  await docs.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(scenarios).toBeFocused();
+  await expect(scenarios).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(`#${await scenarios.getAttribute("aria-controls")}`)).toHaveAttribute("role", "tabpanel");
+  await page.keyboard.press("ArrowLeft");
+  await expect(docs).toBeFocused();
+  await expect(docs).toHaveAttribute("aria-selected", "true");
+});

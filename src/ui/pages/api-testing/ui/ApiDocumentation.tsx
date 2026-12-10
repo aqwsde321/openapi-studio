@@ -1,3 +1,4 @@
+import type { TabPanelProps } from "../../../shared/ui/tabs";
 import { memo, useEffect, useMemo, useRef } from "react";
 import SwaggerUI from "swagger-ui-react";
 import type { ApiCatalog, ApiDocInput, ApiScope, ApiTestingBridge } from "../../../../core/shared/workspace";
@@ -16,6 +17,7 @@ export function ApiDocumentation({
   baseUrl,
   busy,
   onBusy,
+  panel,
 }: {
   catalog: ApiCatalog | null;
   scope: ApiScope;
@@ -23,6 +25,8 @@ export function ApiDocumentation({
   baseUrl: string;
   busy: boolean;
   onBusy: (value: boolean) => void;
+  /** Tab panel attributes when shown under the work tabs. */
+  panel?: TabPanelProps;
 }) {
   const catalogRef = useRef(catalog);
   const baseUrlRef = useRef(baseUrl);
@@ -105,7 +109,7 @@ export function ApiDocumentation({
   }, [bridge, onBusy, scope.environmentId, scope.projectId, scope.serverId]);
 
   return (
-    <section className="api-documentation api-swagger-ui" aria-label="API 문서 목록" onClick={handleSwaggerClick}>
+    <section className="api-documentation api-swagger-ui" aria-label="API 문서 목록" {...panel} onClick={handleSwaggerClick}>
       <div className="api-swagger-renderer" data-scroll="light">
         {catalog ? (
           <StableSwaggerUI

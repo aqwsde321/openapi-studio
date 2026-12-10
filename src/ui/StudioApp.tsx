@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import type { SavedApiScenario, ApiScenarioInputRequest } from "../core/shared/workspace";
 import { BrowserWorkspace } from "../browser/workspace";
 import { ApiDocumentation } from "./pages/api-testing/ui/ApiDocumentation";
@@ -6,6 +6,7 @@ import { ApiTestingProviders } from "./pages/api-testing/ui/ApiTestingProviders"
 import { ScenarioWorkspace } from "./pages/api-testing/ui/ScenarioWorkspace";
 import { GlobalVariableMenu } from "./features/api-testing/configure-globals";
 import { Icon } from "./shared/ui/Icon";
+import { tabKeyHandler } from "./shared/ui/tabs";
 import { RunInputModal } from "./features/api-testing/submit-run-input";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -20,6 +21,19 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
     setServerIndex(index);
   };
   const [tab, setTab] = useState<"docs" | "scenarios">("docs");
+  const ids = useId();
+  const tabId = (name: string) => `${ids}-tab-${name}`;
+  const panelId = (name: string) => `${ids}-panel-${name}`;
+  const tabProps = (name: "docs" | "scenarios") => ({
+    id: tabId(name),
+    role: "tab",
+    "aria-selected": tab === name,
+    "aria-controls": panelId(name),
+    tabIndex: tab === name ? 0 : -1,
+    disabled: busy,
+    onClick: () => setTab(name),
+  });
+  const panel = (name: "docs" | "scenarios") => ({ id: panelId(name), role: "tabpanel" as const, "aria-labelledby": tabId(name) });
   const [scenarios, setScenarios] = useState<SavedApiScenario[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [runningBusy, setBusy] = useState(false);
@@ -90,21 +104,28 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
             <GlobalVariableMenu projectId={project.id} bridge={bridge} disabled={busy} />
           </div>
         </header>
-        <nav className="studio-tabs" aria-label="작업 탭">
-          <button type="button" role="tab" aria-selected={tab === "docs"} disabled={busy} onClick={() => setTab("docs")}>
-            <Icon name="data_object" size={16} />
-            API 문서 <small>{workspace.catalog.operations.length}</small>
-          </button>
-          <button type="button" role="tab" aria-selected={tab === "scenarios"} disabled={busy} onClick={() => setTab("scenarios")}>
-            <Icon name="play_circle" size={16} />
-            시나리오 <small>{scenarios.length}</small>
-          </button>
+        <div className="studio-tabs">
+          <div
+            role="tablist"
+            aria-label="작업 탭"
+            className="studio-tablist"
+            onKeyDown={tabKeyHandler(["docs", "scenarios"] as const, tab, setTab)}
+          >
+            <button type="button" {...tabProps("docs")}>
+              <Icon name="data_object" size={16} />
+              API 문서 <small>{workspace.catalog.operations.length}</small>
+            </button>
+            <button type="button" {...tabProps("scenarios")}>
+              <Icon name="play_circle" size={16} />
+              시나리오 <small>{scenarios.length}</small>
+            </button>
+          </div>
           {runningBusy && tab === "docs" && (
             <button type="button" onClick={() => workspace.cancel()}>
               실행 중단
             </button>
           )}
-        </nav>
+        </div>
         {error && (
           <p className="api-warning" role="alert">
             {error}
@@ -117,7 +138,15 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
           </p>
         )}
         {tab === "docs" && (
-          <ApiDocumentation catalog={workspace.catalog} scope={scope} bridge={bridge} baseUrl={baseUrl} busy={busy} onBusy={setBusy} />
+          <ApiDocumentation
+            catalog={workspace.catalog}
+            scope={scope}
+            bridge={bridge}
+            baseUrl={baseUrl}
+            busy={busy}
+            onBusy={setBusy}
+            panel={panel("docs")}
+          />
         )}
         {tab === "scenarios" && (
           <ScenarioWorkspace
@@ -129,6 +158,7 @@ export function StudioApp({ workspace }: { workspace: BrowserWorkspace }) {
             onBusy={setBusy}
             onSelect={setSelectedId}
             onReloadProject={reloadProject}
+            panel={panel("scenarios")}
           />
         )}
         {pending && (

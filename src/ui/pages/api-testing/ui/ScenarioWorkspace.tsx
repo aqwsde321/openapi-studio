@@ -1,3 +1,4 @@
+import type { TabPanelProps } from "../../../shared/ui/tabs";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { SavedApiScenario, ApiScenarioPreview } from "../../../../core/shared/workspace";
 import type { RunOptions } from "../../../../core/execution";
@@ -18,11 +19,13 @@ type Props = {
   onBusy: (busy: boolean) => void;
   onSelect: (id: string | null) => void;
   onReloadProject: () => Promise<void>;
+  /** Tab panel attributes when shown under the work tabs. */
+  panel?: TabPanelProps;
 };
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Searchable list and selected scenario detail; storage stays in the browser adapter. */
-export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refreshing, onBusy, onSelect, onReloadProject }: Props) {
+export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refreshing, onBusy, onSelect, onReloadProject, panel }: Props) {
   const { scope, project, baseUrl } = workspace.config;
   const bridge = workspace.bridge;
   const globalAccess = useGlobalVariableAccess();
@@ -170,6 +173,7 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
     <div
       ref={columns}
       className="api-columns api-scenarios api-scenario-run studio-scenarios"
+      {...panel}
       style={width === null ? undefined : ({ "--api-list-width": `${width}px` } as CSSProperties)}
     >
       <aside aria-label="저장된 시나리오">

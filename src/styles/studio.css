@@ -118,6 +118,11 @@
   margin: 0;
   padding: 0;
 }
+.openapi-studio .studio-tablist {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
 .openapi-studio .studio-tabs button[role="tab"] {
   position: relative;
   display: inline-flex;
