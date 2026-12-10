@@ -1,3 +1,4 @@
+import type { GlobalIssue } from "./preflight";
 import { z } from "zod";
 import type { Json, Scenario, ScenarioInputRequest } from "./scenario";
 import type { ApiDocInput } from "./doc-inputs";
@@ -130,7 +131,7 @@ export type SavedApiScenario = {
   tags?: string[];
 };
 export type ApiSidebarMetadata = { groupPath?: string[]; tags?: string[] };
-export type ApiScenarioPreview = { scenario: Scenario; issues: string[]; executionIssues?: string[] };
+export type ApiScenarioPreview = { scenario: Scenario; issues: string[]; executionIssues?: GlobalIssue[] };
 export type ApiScenarioResult = {
   status: string;
   steps: Array<ApiResponse & { id: string; name: string }>;

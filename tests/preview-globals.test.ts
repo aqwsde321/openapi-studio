@@ -6,6 +6,7 @@ import { resolveConfiguration } from "../src/browser/config";
 import { BrowserWorkspace } from "../src/browser/workspace";
 import type { StudioData } from "../src/browser/storage";
 import type { Json } from "../src/core/shared/scenario";
+import type { GlobalIssue } from "../src/core/shared/preflight";
 
 const catalog = readOpenApi(readFileSync(new URL("../demo/openapi.json", import.meta.url), "utf8"));
 function workspace(globals: Record<string, Json> = {}) {
@@ -17,7 +18,7 @@ function workspace(globals: Record<string, Json> = {}) {
     close() {},
   });
 }
-const missing = (issues: string[] | undefined) => (issues ?? []).map(issue => /'([A-Za-z0-9_]+)'/.exec(issue)?.[1]).sort();
+const missing = (issues: GlobalIssue[] | undefined) => (issues ?? []).map(issue => issue.global).sort();
 
 test("a global used anywhere in a step's request or checks is reported when it has no value", async () => {
   const { executionIssues, issues } = await workspace().preview(`name: g
@@ -47,10 +48,7 @@ steps:
     "traceId",
     "uploadNote",
   ]);
-  assert.match(
-    executionIssues!.find(issue => issue.includes("uploadNote"))!,
-    /^3단계/,
-  );
+  assert.match(executionIssues!.find(issue => issue.global === "uploadNote")!.message, /^3단계/);
 });
 
 test("a global counts only after an earlier step has extracted it", async () => {
@@ -65,7 +63,7 @@ steps:
     headers: { X-Token: "{{globals.token}}" }
 `);
   assert.deepEqual(missing(executionIssues), ["token"]);
-  assert.match(executionIssues![0], /^1단계/);
+  assert.match(executionIssues![0].message, /^1단계/);
 });
 
 test("a stored global with a value is available; an empty or null one is not", async () => {
@@ -95,7 +93,7 @@ steps:
   assert.match(issues[0], /^1단계.*API를 찾을 수 없습니다/);
   // The missing API is reported once; its extracted global does not cascade into step 2, and its own unset global is still found.
   assert.deepEqual(missing(executionIssues), ["unset"]);
-  assert.match(executionIssues![0], /^1단계/);
+  assert.match(executionIssues![0].message, /^1단계/);
 });
 
 test("authentication globals follow the same rule, including those produced earlier in the scenario", async () => {

@@ -146,3 +146,18 @@ test("a run never replaces the global fetch, so concurrent runs and other code a
   assert.ok(seen.every(current => current === original));
   assert.equal(globalThis.fetch, original);
 });
+
+test("a malformed auth global is reported before any request, like on the screen", async () => {
+  const none = server([]);
+  const source = `name: 토큰
+server: api
+auth: globals.token
+steps:
+  - api: GET /me
+`;
+  const result = await runScenarioSource({ ...base, source, fetch: none.impl, globals: { token: "Bearer abc" } });
+  assert.equal(result.ok, false);
+  assert.match(result.report, /실행 전에 보완이 필요합니다/);
+  assert.match(result.report, /인증 전역변수 'token'는 Bearer 접두사 없는 토큰 문자열이어야 합니다/);
+  assert.equal(none.calls.length, 0);
+});

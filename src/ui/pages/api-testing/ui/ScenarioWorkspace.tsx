@@ -150,7 +150,7 @@ export function ScenarioWorkspace({
     try {
       const ready = await bridge.previewScenario(scope, current.source, {});
       setCheckedById(all => ({ ...all, [current.id]: { source: current.source, preview: ready } }));
-      const issues = [...ready.issues, ...(ready.executionIssues ?? [])];
+      const issues = [...ready.issues, ...(ready.executionIssues ?? []).map(issue => issue.message)];
       if (issues.length) throw new Error(issues.join("\n"));
       const result = await bridge.runScenario(scope, current.source, {}, parseRunInputs(ready.scenario.inputs, inputs), next => {
         if (live.current) setProgress(next);

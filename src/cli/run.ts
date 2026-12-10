@@ -12,6 +12,7 @@ import {
 } from "../core/shared/scenario";
 import type { ApiResponse, ApiScenarioResult } from "../core/shared/workspace";
 import { atPointer, GlobalStore } from "../core/variables";
+import { globalIssues, stepIssueLabel } from "../core/shared/preflight";
 import { failureReport } from "../ui/entities/api-testing/lib/failure-report";
 
 export type RunOptions = {
@@ -82,22 +83,13 @@ function typed(value: string, type: string): Json {
 
 /** Things that would fail before a request is sent, in the same words the screen uses. */
 function preflight(scenario: Scenario, catalog: ReturnType<typeof readOpenApi>, globals: Record<string, string>): string[] {
-  const issues: string[] = [],
-    available = new Set(Object.keys(globals).filter(name => globals[name] !== ""));
-  scenario.steps.forEach((step, index) => {
-    const label = `${index + 1}단계 · ${step.name || step.id}`;
-    const matches = catalog.operations.filter(op => matchesOperation(op, step.api));
-    if (matches.length !== 1) issues.push(`${label}: 명세에서 API를 찾을 수 없습니다 (${apiLabel(step.api)})`);
-    const auth = stepAuth(scenario, step);
-    if (auth && !available.has(globalName(auth)))
-      issues.push(
-        `${label}: 인증 전역변수 '${globalName(auth)}' 값이 없습니다. --global ${globalName(auth)}=값 으로 넘기거나 앞 단계에서 추출하세요`,
-      );
-    for (const match of JSON.stringify([step.request, step.expect]).matchAll(/\{\{globals\.([A-Za-z][A-Za-z0-9_]*)\}\}/g))
-      if (!available.has(match[1])) issues.push(`${label}: 전역변수 '${match[1]}' 값이 없습니다`);
-    for (const extraction of step.extract) if (extraction.target.startsWith("globals.")) available.add(globalName(extraction.target));
-  });
-  return [...new Set(issues)];
+  const missingApis = scenario.steps.flatMap((step, index) =>
+    catalog.operations.filter(op => matchesOperation(op, step.api)).length === 1
+      ? []
+      : [`${stepIssueLabel(step, index)}: 명세에서 API를 찾을 수 없습니다 (${apiLabel(step.api)})`],
+  );
+  const missingGlobals = globalIssues(scenario, globals, name => `--global ${name}=값 으로 넘기거나 앞 단계에서 추출하세요`);
+  return [...missingApis, ...missingGlobals.map(issue => issue.message)];
 }
 
 /** Runs one scenario for real against an allowed server and says what happened in text an agent can act on. */

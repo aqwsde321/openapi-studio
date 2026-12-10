@@ -2,7 +2,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { ApiCatalog, ApiScenarioPreview, ApiScenarioResult } from "../../../../core/shared/workspace";
 import { apiLabel, describeCheck, matchesOperation, type Scenario } from "../../../../core/shared/scenario";
-import { missingGlobalIssue } from "../../../../core/shared/preflight-issues";
 import { ScenarioStepSummary } from "./ScenarioStepSummary";
 import { JsonCode } from "./JsonCode";
 import { configuredFields } from "../lib/settings-summary-model";
@@ -183,7 +182,7 @@ export function ScenarioSteps({
   const allOpen = steps.length > 0 && steps.every(step => openSteps.has(step.id));
   // Name the server on each step only when the scenario calls more than one.
   const multiServer = usesManyServers(steps);
-  const missingGlobals = new Set((preview.executionIssues ?? []).flatMap(issue => missingGlobalIssue(issue)?.name ?? []));
+  const missingGlobals = new Set((preview.executionIssues ?? []).filter(issue => issue.problem === "missing").map(issue => issue.global));
   const checksScenario = resultPreview?.scenario ?? preview.scenario;
   return (
     <section className="api-scn-steps" aria-label="시나리오 단계">

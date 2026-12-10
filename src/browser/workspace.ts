@@ -3,7 +3,6 @@ import { ApiRunner } from "../core/execution";
 import { GlobalStore, atPointer } from "../core/variables";
 import {
   globalName,
-  isBearerToken,
   isVariableName,
   matchesOperation,
   parseScenario,
@@ -26,6 +25,7 @@ import type {
 } from "../core/shared/workspace";
 import { docInputFromRequest } from "../core/shared/doc-inputs";
 import { StudioStorage } from "./storage";
+import { globalIssues, stepIssueLabel } from "../core/shared/preflight";
 import type { resolveConfiguration } from "./config";
 import { loadProjectScenarios, type ProjectScenarioFailure } from "./project-scenarios";
 
@@ -100,31 +100,18 @@ export class BrowserWorkspace {
   }
   async preview(source: string): Promise<ApiScenarioPreview> {
     const scenario = this.normalize(source);
-    const issues: string[] = [],
-      executionIssues: string[] = [];
+    const issues: string[] = [];
     const globals = (await this.storage.read()).globals;
-    const available = new Set(
-      Object.entries(globals)
-        .filter(([, value]) => value !== "" && value !== null)
-        .map(([name]) => name),
-    );
-    const produced = new Set<string>();
     for (const [index, step] of scenario.steps.entries()) {
-      const label = `${index + 1}단계 · ${step.name || step.id}`;
+      const label = stepIssueLabel(step, index);
       const matches = this.catalog.operations.filter(op => matchesOperation(op, step.api));
-      // A step whose API is gone is reported once, but its globals still count so later steps are not blamed for it.
+      // A step whose API is gone is reported once; its globals still count so later steps are not blamed for it.
       const op = matches.length === 1 ? matches[0] : undefined;
       if (!op) issues.push(`${label}: 현재 API 명세에서 API를 찾을 수 없습니다`);
       if (op) issues.push(...op.warnings.map(warning => `${label}: ${warning}`));
       const auth = stepAuth(scenario, step);
-      if (auth) {
-        const name = globalName(auth);
-        if (Object.keys(step.request.headers ?? {}).some(key => key.toLowerCase() === "authorization"))
-          issues.push(`${label}: 인증과 Authorization 헤더가 중복됩니다`);
-        if (!available.has(name)) executionIssues.push(`${label}: 인증 전역변수 '${name}' 값이 없습니다. 전역변수에서 설정하세요`);
-        else if (!produced.has(name) && !isBearerToken(globals[name]))
-          executionIssues.push(`${label}: 인증 전역변수 '${name}'는 Bearer 접두사 없는 토큰 문자열이어야 합니다`);
-      }
+      if (auth && Object.keys(step.request.headers ?? {}).some(key => key.toLowerCase() === "authorization"))
+        issues.push(`${label}: 인증과 Authorization 헤더가 중복됩니다`);
       for (const p of op?.parameters.filter(p => p.required && p.location !== "cookie") ?? []) {
         if (p.location === "header" && p.name.toLowerCase() === "authorization" && auth) continue;
         const values = p.location === "path" ? step.request.pathParams : p.location === "query" ? step.request.query : step.request.headers;
@@ -143,16 +130,8 @@ export class BrowserWorkspace {
         Object.keys(step.request.headers ?? {}).some(key => key.toLowerCase() === "cookie")
       )
         issues.push(`${label}: 쿠키는 브라우저가 자동으로 관리합니다. 직접 쿠키 설정을 제거하세요.`);
-      for (const match of JSON.stringify([step.request, step.expect]).matchAll(/\{\{globals\.([A-Za-z][A-Za-z0-9_]*)\}\}/g))
-        if (!available.has(match[1])) executionIssues.push(`${label}: 전역변수 '${match[1]}' 값이 없습니다. 전역변수에서 설정하세요`);
-      for (const extraction of step.extract)
-        if (extraction.target.startsWith("globals.")) {
-          const name = globalName(extraction.target);
-          available.add(name);
-          produced.add(name);
-        }
     }
-    return { scenario, issues: [...new Set(issues)], executionIssues: [...new Set(executionIssues)] };
+    return { scenario, issues: [...new Set(issues)], executionIssues: globalIssues(scenario, globals, () => "전역변수에서 설정하세요") };
   }
   async run(
     scenario: Scenario,
@@ -265,7 +244,7 @@ export class BrowserWorkspace {
     runScenario: async (_scope, source, _bindings, inputs, onProgress) => {
       const preview = await this.preview(source);
       if (preview.issues.length || preview.executionIssues?.length)
-        throw new Error([...preview.issues, ...(preview.executionIssues ?? [])].join("\n"));
+        throw new Error([...preview.issues, ...(preview.executionIssues ?? []).map(issue => issue.message)].join("\n"));
       return this.run(preview.scenario, inputs, onProgress);
     },
     execute: async (_scope, key, request) => {

@@ -4,7 +4,7 @@ import type { RunOptions } from "../../../../core/execution";
 import { Icon } from "../../../shared/ui/Icon";
 import type { ApiCatalog, ApiScenarioPreview, SavedApiScenario } from "../../../../core/shared/workspace";
 import { stringifyScenario } from "../../../../core/shared/scenario";
-import { groupMissingGlobals, issueGlobal } from "../../../../core/shared/preflight-issues";
+import { groupMissingGlobals } from "../../../../core/shared/preflight";
 import {
   GlobalVariableSetupLink,
   ScenarioSteps,
@@ -147,14 +147,8 @@ export function ScenarioDetail({
                           </li>
                         ))}
                         {others.map(issue => (
-                          <li key={issue}>
-                            {issue}
-                            {issueGlobal(issue) && (
-                              <>
-                                {" "}
-                                <GlobalVariableSetupLink onConfigure={globalAccess.open} name={issueGlobal(issue)!} />
-                              </>
-                            )}
+                          <li key={issue.message}>
+                            {issue.message} <GlobalVariableSetupLink onConfigure={globalAccess.open} name={issue.global} />
                           </li>
                         ))}
                       </>
