@@ -13,6 +13,7 @@ import {
 import type { ApiResponse, ApiScenarioResult } from "../core/shared/workspace";
 import { atPointer, GlobalStore } from "../core/variables";
 import { globalIssues, stepIssueLabel } from "../core/shared/preflight";
+import { CookieJar } from "./cookies";
 import { failureReport } from "../ui/entities/api-testing/lib/failure-report";
 
 export type RunOptions = {
@@ -34,7 +35,7 @@ export const hostAllowed = (url: URL, allowHosts: string[] = []) =>
 
 /** Only allowed hosts are called, redirects are followed by hand so each hop is checked, and cookies are kept for the run. */
 function guardedFetch(real: typeof fetch, allowHosts: string[] | undefined): typeof fetch {
-  const jar = new Map<string, Map<string, string>>();
+  const jar = new CookieJar();
   return (async (input: string | URL | Request, init: RequestInit = {}) => {
     let url = new URL(input instanceof Request ? input.url : String(input));
     let method = init.method ?? "GET",
@@ -43,18 +44,10 @@ function guardedFetch(real: typeof fetch, allowHosts: string[] | undefined): typ
       if (!hostAllowed(url, allowHosts))
         throw new Error(`허용되지 않은 호스트입니다: ${url.host}. 개발 서버라면 --allow-host ${url.hostname}로 허용하세요`);
       const headers = new Headers(init.headers);
-      const cookies = [...(jar.get(url.host) ?? [])].map(([name, value]) => `${name}=${value}`).join("; ");
+      const cookies = jar.header(url);
       if (cookies) headers.set("cookie", cookies);
       const response = await real(url, { ...init, method, body, headers, redirect: "manual" });
-      for (const line of response.headers.getSetCookie?.() ?? []) {
-        const [pair, ...attributes] = line.split(";");
-        const [name, ...rest] = pair.split("=");
-        const store = jar.get(url.host) ?? new Map<string, string>();
-        jar.set(url.host, store);
-        const expired = attributes.some(attribute => /^\s*max-age\s*=\s*0\s*$/i.test(attribute));
-        if (expired || rest.join("=") === "") store.delete(name.trim());
-        else store.set(name.trim(), rest.join("="));
-      }
+      jar.store(url, response.headers.getSetCookie?.() ?? []);
       const location = response.headers.get("location");
       if (response.status < 300 || response.status >= 400 || !location) return response;
       url = new URL(location, url);
