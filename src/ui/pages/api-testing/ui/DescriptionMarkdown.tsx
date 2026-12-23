@@ -1,8 +1,9 @@
-import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import DOMPurify from "dompurify";
 
-import { loadMermaid as loadEngine, mermaidEnabled } from "../lib/mermaid-engine";
+import { canZoomIn, canZoomOut, clampZoom, fitScale, readableTextColor, zoomStep, type DiagramFit } from "../lib/diagram-view";
+import { mermaidEnabled, renderMermaid } from "../lib/mermaid-engine";
 import { type SwaggerComponent } from "../model/swagger-types";
 
 type DiagramDefinition = { source: string; title: string };
@@ -17,6 +18,22 @@ function cleanDiagram(svg: string): string {
     );
   }
   return new XMLSerializer().serializeToString(doc.documentElement);
+}
+
+// Authors often set only a node's fill; keep it and fix the label when the two are hard to tell apart.
+function correctTextContrast(root: Element | null) {
+  const svg = root?.querySelector("svg[aria-roledescription^='flowchart'], svg[aria-roledescription^='stateDiagram']");
+  svg?.querySelectorAll("g.node, g.cluster").forEach(group => {
+    const shape = [...group.querySelectorAll("rect, polygon, circle, ellipse, path")].find(
+      element => !element.closest(".label, .cluster-label") && getComputedStyle(element).fill !== "none",
+    );
+    if (!shape) return;
+    const background = getComputedStyle(shape).fill;
+    group.querySelectorAll<SVGElement>("text, tspan").forEach(text => {
+      const color = readableTextColor(getComputedStyle(text).fill, background);
+      if (color) text.style.setProperty("fill", color, "important");
+    });
+  });
 }
 
 // Decorate only configuration JSON leaves; endpoint labels and API diagrams stay intact.
@@ -87,44 +104,110 @@ function extractDiagramTitle(markup: string): string {
 export function Diagram({ source, title }: DiagramDefinition) {
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [svgMarkup, setSvgMarkup] = useState("");
+  // React rewrites the HTML whenever this object changes, which would drop the label corrections below.
+  const svgHtml = useMemo(() => ({ __html: svgMarkup }), [svgMarkup]);
   const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<DiagramFit | undefined>("screen");
+  const [scale, setScale] = useState(1);
+  const [naturalWidth, setNaturalWidth] = useState<number>();
+  /** Point of the diagram (as a fraction) that must stay under the given screen position. */
+  const anchor = useRef<{ x: number; y: number; clientX: number; clientY: number }>(undefined);
+  const drag = useRef<{ x: number; y: number; left: number; top: number }>(undefined);
+  const pressedBackdrop = useRef(false);
+
   useEffect(() => {
+    correctTextContrast(dialog.current);
     decorateFlowBadges(dialog.current);
   }, [svgMarkup]);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [zoom, setZoom] = useState(100);
-  const [fit, setFit] = useState<"width" | "screen">("width");
-  const viewport = useRef<HTMLDivElement>(null);
-  const [fittedWidth, setFittedWidth] = useState<number>();
+
   useEffect(() => {
     const element = viewport.current;
-    if (!element || !svgMarkup) return;
+    const box = element?.querySelector("svg")?.viewBox.baseVal;
+    if (!element || !box?.width || !box.height) return;
+    setNaturalWidth(box.width);
+    if (!fit) return;
     const measure = () => {
-      const svg = element.querySelector("svg");
-      const box = svg?.viewBox.baseVal;
-      if (!box?.width || !box.height) return;
+      if (!element.clientWidth) return;
       const style = getComputedStyle(element);
       const width = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const height = element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      setFittedWidth(Math.max(1, fit === "width" ? width : Math.min(width, (height * box.width) / box.height)));
+      setScale(fitScale(fit, box, { width, height }));
     };
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     measure();
     return () => observer.disconnect();
   }, [svgMarkup, fit]);
-  const changeFit = (next: "width" | "screen") => {
+
+  const changeFit = (next: DiagramFit) => {
     setFit(next);
-    setZoom(100);
     viewport.current?.scrollTo({ top: 0, left: 0 });
   };
+  /** Zooms around a screen position, or around the middle of the visible area. */
+  const zoomTo = (next: (current: number) => number, clientX?: number, clientY?: number) => {
+    const element = viewport.current;
+    const rect = element?.querySelector("svg")?.getBoundingClientRect();
+    if (!element || !rect?.width || !rect.height) return;
+    const view = element.getBoundingClientRect();
+    const x = clientX ?? view.left + element.clientWidth / 2;
+    const y = clientY ?? view.top + element.clientHeight / 2;
+    anchor.current = { x: (x - rect.left) / rect.width, y: (y - rect.top) / rect.height, clientX: x, clientY: y };
+    setFit(undefined);
+    setScale(current => clampZoom(next(current)));
+  };
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    const rect = element?.querySelector("svg")?.getBoundingClientRect();
+    const point = anchor.current;
+    anchor.current = undefined;
+    if (!element || !rect || !point) return;
+    element.scrollLeft += rect.left + point.x * rect.width - point.clientX;
+    element.scrollTop += rect.top + point.y * rect.height - point.clientY;
+  }, [scale]);
+
+  // React registers wheel listeners as passive, which cannot stop the page itself from zooming.
+  useEffect(() => {
+    const element = viewport.current;
+    if (!element || !svgMarkup) return;
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * 16;
+      const factor = Math.exp(-Math.max(-50, Math.min(50, pixels)) * 0.005);
+      zoomTo(current => current * factor, event.clientX, event.clientY);
+    };
+    element.addEventListener("wheel", wheel, { passive: false });
+    return () => element.removeEventListener("wheel", wheel);
+  }, [svgMarkup]);
+
+  // Touch already pans by scrolling; dragging adds the same for a mouse.
+  const startDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const element = event.currentTarget;
+    const view = element.getBoundingClientRect();
+    const onScrollbar = event.clientX - view.left >= element.clientWidth || event.clientY - view.top >= element.clientHeight;
+    if (event.pointerType !== "mouse" || event.button !== 0 || onScrollbar) return;
+    drag.current = { x: event.clientX, y: event.clientY, left: element.scrollLeft, top: element.scrollTop };
+    element.setPointerCapture(event.pointerId);
+    element.dataset.dragging = "true";
+  };
+  const moveDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const start = drag.current;
+    if (!start) return;
+    event.currentTarget.scrollLeft = start.left - (event.clientX - start.x);
+    event.currentTarget.scrollTop = start.top - (event.clientY - start.y);
+  };
+  const endDrag = (event: PointerEvent<HTMLDivElement>) => {
+    drag.current = undefined;
+    delete event.currentTarget.dataset.dragging;
+  };
+
   const renderDiagram = async () => {
     setStatus("loading");
     try {
       if (source.length > 50_000) throw new Error("Diagram too large");
-      const mermaid = await loadEngine();
-      const { svg } = await mermaid.render(`api-mermaid-${crypto.randomUUID()}`, source);
-      const clean = cleanDiagram(svg);
+      const clean = cleanDiagram(await renderMermaid(source));
       // Diagram markup never receives host privileges or network access.
       setSvgMarkup(clean);
       setStatus("ready");
@@ -133,7 +216,7 @@ export function Diagram({ source, title }: DiagramDefinition) {
     }
   };
   const open = () => {
-    changeFit("width");
+    changeFit("screen");
     if (!dialog.current?.open) dialog.current?.showModal();
     if (status === "ready" && svgMarkup) {
       return;
@@ -155,38 +238,38 @@ export function Diagram({ source, title }: DiagramDefinition) {
         {status === "loading" ? " · 그리는 중…" : ""}
       </button>
       {status === "error" && <p role="alert">다이어그램을 표시하지 못했습니다. 버튼을 다시 눌러 재시도하세요.</p>}
-      <dialog ref={dialog} className="api-diagram-dialog" onClose={() => trigger.current?.focus()}>
-        <header className="api-diagram-toolbar">
+      <dialog
+        ref={dialog}
+        className="api-diagram-dialog"
+        aria-label={title}
+        onClose={() => trigger.current?.focus()}
+        onPointerDown={event => (pressedBackdrop.current = event.target === event.currentTarget)}
+        onClick={event => {
+          if (pressedBackdrop.current && event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+        <header className="api-diagram-header">
           <strong className="api-diagram-title">{title}</strong>
-          <div className="api-diagram-controls">
-            <div className="api-diagram-fit" role="group" aria-label="다이어그램 맞춤">
-              <button type="button" aria-pressed={fit === "screen"} onClick={() => changeFit("screen")}>
-                화면 맞추기
-              </button>
-              <button type="button" aria-pressed={fit === "width"} onClick={() => changeFit("width")}>
-                너비 맞추기
-              </button>
-            </div>
-            <div className="api-diagram-scale" role="group" aria-label="다이어그램 확대 축소">
-              <button type="button" aria-label="축소" disabled={zoom <= 20} onClick={() => setZoom(v => Math.max(20, v - 20))}>
-                −
-              </button>
-              <output aria-label="확대 비율">{zoom}%</output>
-              <button type="button" aria-label="확대" disabled={zoom >= 300} onClick={() => setZoom(v => Math.min(300, v + 20))}>
-                ＋
-              </button>
-            </div>
-            <button type="button" className="api-diagram-close" onClick={() => dialog.current?.close()}>
-              닫기
-            </button>
-          </div>
+          <button type="button" className="api-diagram-close" onClick={() => dialog.current?.close()}>
+            닫기
+          </button>
         </header>
-        <div ref={viewport} className="api-diagram-viewport" tabIndex={0} aria-label="다이어그램 스크롤 영역">
+        <div
+          ref={viewport}
+          className="api-diagram-viewport"
+          role="region"
+          tabIndex={0}
+          aria-label="다이어그램 스크롤 영역"
+          onPointerDown={startDrag}
+          onPointerMove={moveDrag}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+        >
           {svgMarkup ? (
             <div
               className="api-diagram-zoom"
-              style={{ width: fittedWidth ? `${(fittedWidth * zoom) / 100}px` : "100%" }}
-              dangerouslySetInnerHTML={{ __html: svgMarkup }}
+              style={{ width: naturalWidth ? `${naturalWidth * scale}px` : "100%" }}
+              dangerouslySetInnerHTML={svgHtml}
             />
           ) : status === "error" ? (
             <p role="alert">다이어그램을 표시하지 못했습니다. 닫고 버튼을 다시 눌러 재시도하세요.</p>
@@ -194,6 +277,27 @@ export function Diagram({ source, title }: DiagramDefinition) {
             <p>다이어그램을 그리는 중…</p>
           )}
         </div>
+        {svgMarkup && (
+          <div className="api-diagram-toolbar" role="toolbar" aria-label="다이어그램 보기 조절">
+            <button type="button" aria-label="축소" disabled={!canZoomOut(scale)} onClick={() => zoomTo(v => v / zoomStep)}>
+              −
+            </button>
+            <output aria-label="확대 비율">{Math.round(scale * 100)}%</output>
+            <button type="button" aria-label="확대" disabled={!canZoomIn(scale)} onClick={() => zoomTo(v => v * zoomStep)}>
+              ＋
+            </button>
+            <span className="api-diagram-divider" aria-hidden="true" />
+            <button type="button" aria-pressed={fit === "screen"} onClick={() => changeFit("screen")}>
+              화면 맞추기
+            </button>
+            <button type="button" aria-pressed={fit === "width"} onClick={() => changeFit("width")}>
+              너비 맞추기
+            </button>
+            <button type="button" onClick={() => zoomTo(() => 1)}>
+              실제 크기
+            </button>
+          </div>
+        )}
       </dialog>
     </div>
   );

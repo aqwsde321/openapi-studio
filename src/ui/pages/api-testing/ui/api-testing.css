@@ -855,65 +855,6 @@
   font-weight: 600;
   line-height: 1.4;
 }
-.api-diagram-dialog {
-  box-sizing: border-box;
-  display: none;
-  flex-direction: column;
-  inset: 0;
-  width: 100vw;
-  max-width: none;
-  height: 100vh;
-  max-height: none;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-  background: var(--api-surface);
-  overflow: hidden;
-}
-.api-diagram-dialog[open] {
-  display: flex;
-}
-@supports (width: 100dvw) {
-  .api-diagram-dialog {
-    width: 100dvw;
-    height: 100dvh;
-  }
-}
-.api-diagram-dialog::backdrop {
-  background: rgb(0 0 0 / 45%);
-}
-.api-diagram-dialog > .api-actions {
-  flex: none;
-  min-height: 40px;
-  justify-content: space-between;
-  padding: max(12px, env(safe-area-inset-top, 0px)) 20px 12px;
-  border-bottom: 1px solid var(--api-border);
-}
-.api-diagram-title {
-  min-width: 0;
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-.api-diagram-viewport {
-  box-sizing: border-box;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 24px max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-bottom, 0px));
-  background: var(--ck-color-surface-subtle);
-}
-.api-diagram-zoom {
-  margin: 0 auto;
-}
-.api-diagram-zoom svg {
-  display: block;
-  width: 100% !important;
-  height: auto !important;
-  max-width: none !important;
-}
 .api-spec-meta {
   color: var(--api-muted);
   margin: 16px 0;
@@ -6346,102 +6287,153 @@ body.panel-resizing {
 
 /* Dialog content lives inside rendered Markdown; reset its code typography. */
 .api-diagram-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  display: none;
+  flex-direction: column;
+  width: min(1440px, calc(100vw - 64px));
+  max-width: none;
+  height: calc(100dvh - 64px);
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ck-color-line-strong);
+  border-radius: var(--ck-dim-radius-float);
+  background: var(--api-surface);
+  box-shadow: var(--ck-fx-shadow-float);
+  color: var(--api-ink);
   font-family: var(--api-font, system-ui, sans-serif);
   font-size: 13px;
   white-space: normal;
-  color: var(--api-ink);
 }
-.api-diagram-dialog .api-diagram-toolbar {
+.api-diagram-dialog[open] {
   display: flex;
-  flex-wrap: wrap;
+}
+.api-diagram-dialog::backdrop {
+  background: rgb(20 24 28 / 45%);
+}
+.api-diagram-header {
+  display: flex;
+  flex: none;
   align-items: center;
   gap: 12px;
-  padding: 16px 20px;
+  padding: 10px 12px 10px 20px;
   border-bottom: 1px solid var(--api-border);
-  background: var(--api-surface);
 }
 .api-diagram-title {
+  flex: 1;
+  min-width: 0;
   font-size: 14px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
-.api-diagram-controls {
+.api-diagram-viewport {
+  box-sizing: border-box;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  /* The bottom padding keeps the end of the diagram clear of the floating toolbar. */
+  padding: 24px 24px 76px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--ck-color-surface-subtle);
+  cursor: grab;
+  user-select: none;
 }
-.api-diagram-fit,
-.api-diagram-scale {
+.api-diagram-viewport:focus-visible {
+  outline: 2px solid var(--ck-color-blue);
+  outline-offset: -2px;
+}
+.api-diagram-viewport[data-dragging] {
+  cursor: grabbing;
+}
+/* Auto margins center a small diagram without clipping the start of a large one. */
+.api-diagram-viewport > * {
+  flex: none;
+  margin: auto;
+}
+.api-diagram-viewport > p {
+  max-width: 100%;
+  color: var(--api-muted);
+}
+.api-diagram-zoom svg {
+  display: block;
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
+}
+.api-diagram-toolbar {
+  position: absolute;
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  left: 50%;
   display: flex;
   align-items: center;
   gap: 2px;
-  border: 1px solid var(--api-border);
-  border-radius: 7px;
-  padding: 3px;
+  padding: 4px;
+  border: 1px solid var(--ck-color-line-strong);
+  border-radius: var(--ck-dim-radius-float);
+  background: var(--api-surface);
+  box-shadow: var(--ck-fx-shadow-float);
+  transform: translateX(-50%);
 }
-.api-diagram-dialog .api-diagram-toolbar button {
+.api-diagram-dialog :is(.api-diagram-header, .api-diagram-toolbar) button {
   appearance: none;
-  cursor: pointer;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--ck-dim-radius-base);
   background: transparent;
-  color: var(--api-muted);
-  padding: 7px 10px;
+  color: var(--ck-color-text-secondary);
   font: inherit;
   white-space: nowrap;
+  cursor: pointer;
 }
-.api-diagram-dialog .api-diagram-toolbar button:hover {
-  background: var(--ck-color-line-faint);
+.api-diagram-dialog :is(.api-diagram-header, .api-diagram-toolbar) button:hover {
+  background: var(--ck-color-surface-hover-strong);
   color: var(--api-ink);
 }
+.api-diagram-dialog :is(.api-diagram-header, .api-diagram-toolbar) button:focus-visible {
+  outline: 2px solid var(--ck-color-blue);
+}
 .api-diagram-dialog .api-diagram-toolbar button[aria-pressed="true"] {
-  background: #eaf2ff;
-  color: #1b61b3;
+  background: var(--ck-color-blue-tint);
+  color: var(--ck-color-blue-action);
   font-weight: 600;
 }
 .api-diagram-dialog .api-diagram-toolbar button:disabled {
   opacity: 0.4;
   cursor: default;
 }
-.api-diagram-scale output {
-  min-width: 42px;
+.api-diagram-toolbar output {
+  min-width: 44px;
   text-align: center;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.api-diagram-dialog .api-diagram-toolbar .api-diagram-close {
-  border: 1px solid var(--api-border);
-}
-.api-diagram-zoom {
-  flex-shrink: 0;
+.api-diagram-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--api-border);
 }
 @media (max-width: 600px) {
-  .api-diagram-dialog .api-diagram-toolbar {
-    padding: 12px;
+  .api-diagram-dialog {
+    width: 100vw;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
   }
-  .api-diagram-title {
-    flex-basis: 100%;
+  .api-diagram-header {
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
   }
-  .api-diagram-controls {
-    gap: 6px;
+  .api-diagram-viewport {
+    padding: 16px 16px 76px;
   }
   .api-diagram-dialog .api-diagram-toolbar button {
-    padding: 7px;
-  }
-}
-
-/* 다이어그램 툴바: 제목 왼쪽, 컨트롤 오른쪽 한 줄로 두어 헤더 높이를 줄인다. */
-@media (min-width: 601px) {
-  .api-diagram-dialog .api-diagram-toolbar {
-    flex-wrap: nowrap;
-    padding: 10px 20px;
-  }
-  .api-diagram-dialog .api-diagram-toolbar .api-diagram-title {
-    flex: 1 1 auto;
-  }
-  .api-diagram-dialog .api-diagram-toolbar .api-diagram-controls {
-    flex: none;
-    margin-left: auto;
-    flex-wrap: nowrap;
+    padding: 0 8px;
   }
 }

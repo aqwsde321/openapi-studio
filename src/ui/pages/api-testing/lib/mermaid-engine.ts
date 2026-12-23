@@ -1,3 +1,5 @@
+import { hasOwnTheme } from "./diagram-view";
+
 type Mermaid = (typeof import("mermaid"))["default"];
 declare global {
   interface Window {
@@ -34,25 +36,53 @@ function loadScript(url: string): Promise<Mermaid> {
   });
 }
 
-export function loadMermaid(): Promise<Mermaid> {
+function loadMermaid(): Promise<Mermaid> {
   if (source === undefined) return Promise.reject(new Error("Mermaid가 설정되지 않았습니다"));
   if (engine) return engine;
   // The dev server has no built bundle; this branch is removed from production builds.
   const loaded = import.meta.env.DEV && !source ? import("mermaid").then(module => module.default) : loadScript(source);
-  return (engine = loaded
-    .then(mermaid => {
-      mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: "strict",
-        maxTextSize: 50_000,
-        suppressErrorRendering: true,
-        flowchart: { htmlLabels: false },
-        htmlLabels: false,
-      });
-      return mermaid;
-    })
-    .catch(error => {
-      engine = undefined;
-      throw error;
-    }));
+  return (engine = loaded.catch(error => {
+    engine = undefined;
+    throw error;
+  }));
+}
+
+// Mermaid computes shades from these, so they must be literal colors: the values mirror tokens.css.
+const appTheme = {
+  background: "#ffffff",
+  primaryColor: "#edf4fc",
+  primaryBorderColor: "#b9d4f1",
+  primaryTextColor: "#14181c",
+  secondaryColor: "#f0f3f5",
+  secondaryBorderColor: "#d8dde2",
+  secondaryTextColor: "#14181c",
+  tertiaryColor: "#fafbfc",
+  tertiaryBorderColor: "#d8dde2",
+  tertiaryTextColor: "#3d4650",
+  lineColor: "#5a646e",
+  textColor: "#3d4650",
+  edgeLabelBackground: "#ffffff",
+  clusterBkg: "#fafbfc",
+  clusterBorder: "#d8dde2",
+  noteBkgColor: "#fff8e8",
+  noteBorderColor: "#e0cfa4",
+  noteTextColor: "#3d4650",
+};
+
+export async function renderMermaid(source: string): Promise<string> {
+  const mermaid = await loadMermaid();
+  const fontFamily = '"Helvetica Neue", Helvetica, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+  // App variables would also tint a theme the author picked, so they apply only without one.
+  const theme = hasOwnTheme(source) ? {} : { theme: "base" as const, themeVariables: { ...appTheme, fontFamily } };
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: "strict",
+    maxTextSize: 50_000,
+    suppressErrorRendering: true,
+    flowchart: { htmlLabels: false },
+    htmlLabels: false,
+    fontFamily,
+    ...theme,
+  });
+  return (await mermaid.render(`api-mermaid-${crypto.randomUUID()}`, source)).svg;
 }
