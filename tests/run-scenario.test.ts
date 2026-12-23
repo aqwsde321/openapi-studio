@@ -93,6 +93,32 @@ test("only local hosts are called unless the host is allowed, including after re
   const result = await runScenarioSource({ ...base, source: yaml, fetch: redirect.impl });
   assert.equal(result.ok, false);
   assert.equal(redirect.calls.length, 1);
+  assert.match(result.report, /허용되지 않은 호스트입니다: evil\.test.*--allow-host evil\.test/);
+});
+
+test("a redirect loop is reported as such", async () => {
+  const loop = (async () => new Response(null, { status: 302, headers: { location: "/me" } })) as typeof fetch;
+  const result = await runScenarioSource({ ...base, source: `name: 반복\nserver: api\nsteps:\n  - api: GET /me\n`, fetch: loop });
+  assert.equal(result.ok, false);
+  assert.match(result.report, /리다이렉트가 너무 많습니다/);
+});
+
+test("the token follows redirects within an origin but is dropped once the origin changes", async () => {
+  const to = (location: string) => () => new Response(null, { status: 307, headers: { location } });
+  const { impl, calls } = server([to("/moved"), to("http://other.test/x"), to("http://localhost:8080/back"), json({})]);
+  const result = await runScenarioSource({
+    ...base,
+    source: `name: 이동\nserver: api\nauth: globals.token\nsteps:\n  - api: GET /me\n    headers: { X-Trace: a }\n`,
+    allowHosts: ["other.test"],
+    globals: { token: "g" },
+    fetch: impl,
+  });
+  assert.equal(result.ok, true, result.report);
+  assert.deepEqual(
+    calls.map(call => call.headers.get("authorization")),
+    ["Bearer g", "Bearer g", null, null],
+  );
+  assert.ok(calls.every(call => call.headers.get("x-trace") === "a"));
 });
 
 test("missing globals and unknown APIs are reported before any request is sent", async () => {
@@ -124,6 +150,28 @@ steps:
   const missing = await runScenarioSource({ ...base, source, fetch: server([]).impl, globals: { token: "g" } });
   assert.equal(missing.ok, false);
   assert.match(missing.report, /n/);
+});
+
+test("an undeclared --input name is reported before any request; unrelated environment inputs are ignored", async () => {
+  const source = `name: 입력
+server: api
+steps:
+  - api: GET /items/{n}
+    inputs: [{ name: n, type: number }]
+    pathParams: { n: "{{inputs.n}}" }
+`;
+  const none = server([]);
+  const typo = await runScenarioSource({ ...base, source, fetch: none.impl, inputs: { n: "7", nn: "8" } });
+  assert.equal(typo.ok, false);
+  assert.match(typo.report, /'nn'.*선언되지 않은.*사용할 수 있는 이름: n/);
+  assert.equal(none.calls.length, 0);
+  const { impl, calls } = server([json({}), json({})]);
+  assert.equal((await runScenarioSource({ ...base, source, fetch: impl, envInputs: { n: "7", other: "x" } })).ok, true);
+  assert.equal((await runScenarioSource({ ...base, source, fetch: impl, envInputs: { n: "7" }, inputs: { n: "9" } })).ok, true);
+  assert.deepEqual(
+    calls.map(call => call.url),
+    ["http://localhost:8080/items/7", "http://localhost:8080/items/9"],
+  );
 });
 
 test("cookies from one response are sent on the next request to the same host", async () => {

@@ -1,4 +1,4 @@
-import { ApiRunner } from "../core/execution";
+import { ApiRunner, RequestValueError } from "../core/execution";
 import { readOpenApi } from "../core/openapi";
 import {
   apiLabel,
@@ -24,6 +24,8 @@ export type RunOptions = {
   allowHosts?: string[];
   /** Run inputs and globals as typed on the command line (strings). */
   inputs?: Record<string, string>;
+  /** Run inputs from the environment: `inputs` wins, and names this scenario does not declare are ignored. */
+  envInputs?: Record<string, string>;
   globals?: Record<string, string>;
   fetch?: typeof fetch;
 };
@@ -33,30 +35,37 @@ const localHost = (host: string) => host === "localhost" || host.endsWith(".loca
 export const hostAllowed = (url: URL, allowHosts: string[] = []) =>
   localHost(url.hostname) || allowHosts.includes(url.hostname) || allowHosts.includes(url.host);
 
-/** Only allowed hosts are called, redirects are followed by hand so each hop is checked, and cookies are kept for the run. */
+const hostNotAllowed = (url: URL) => `허용되지 않은 호스트입니다: ${url.host}. 개발 서버라면 --allow-host ${url.hostname}로 허용하세요`;
+
+/**
+ * Only allowed hosts are called, redirects are followed by hand so each hop is checked, and cookies are kept for the run.
+ * As in a browser, Authorization is dropped for good once a redirect leaves the origin.
+ */
 function guardedFetch(real: typeof fetch, allowHosts: string[] | undefined): typeof fetch {
   const jar = new CookieJar();
   return (async (input: string | URL | Request, init: RequestInit = {}) => {
     let url = new URL(input instanceof Request ? input.url : String(input));
     let method = init.method ?? "GET",
       body = init.body;
+    const baseHeaders = new Headers(init.headers);
     for (let hop = 0; hop < 6; hop++) {
-      if (!hostAllowed(url, allowHosts))
-        throw new Error(`허용되지 않은 호스트입니다: ${url.host}. 개발 서버라면 --allow-host ${url.hostname}로 허용하세요`);
-      const headers = new Headers(init.headers);
+      if (!hostAllowed(url, allowHosts)) throw new RequestValueError(hostNotAllowed(url));
+      const headers = new Headers(baseHeaders);
       const cookies = jar.header(url);
       if (cookies) headers.set("cookie", cookies);
       const response = await real(url, { ...init, method, body, headers, redirect: "manual" });
       jar.store(url, response.headers.getSetCookie?.() ?? []);
       const location = response.headers.get("location");
       if (response.status < 300 || response.status >= 400 || !location) return response;
-      url = new URL(location, url);
+      const next = new URL(location, url);
+      if (next.origin !== url.origin) baseHeaders.delete("authorization");
+      url = next;
       if (response.status !== 307 && response.status !== 308) {
         method = "GET";
         body = undefined;
       }
     }
-    throw new Error("리다이렉트가 너무 많습니다");
+    throw new RequestValueError("리다이렉트가 너무 많습니다");
   }) as typeof fetch;
 }
 
@@ -88,18 +97,26 @@ function preflight(scenario: Scenario, catalog: ReturnType<typeof readOpenApi>, 
 /** Runs one scenario for real against an allowed server and says what happened in text an agent can act on. */
 export async function runScenarioSource(options: RunOptions): Promise<RunReport> {
   const base = new URL(options.baseUrl);
-  if (!hostAllowed(base, options.allowHosts))
-    throw new Error(`허용되지 않은 호스트입니다: ${base.host}. 개발 서버라면 --allow-host ${base.hostname}로 허용하세요`);
+  if (!hostAllowed(base, options.allowHosts)) throw new Error(hostNotAllowed(base));
   const catalog = readOpenApi(options.spec);
   const parsed = parseScenario(options.source);
   const scenario: Scenario = { ...parsed, steps: parsed.steps.map(step => ({ ...step, server: "api" })) };
-  const issues = preflight(scenario, catalog, options.globals ?? {});
+  const types = new Map(scenario.steps.flatMap(step => scenarioStepInputs(step)).map(input => [input.name, input.type]));
+  const declared = types.size ? `사용할 수 있는 이름: ${[...types.keys()].join(", ")}` : "이 시나리오에는 실행 입력이 없습니다";
+  const issues = [
+    ...preflight(scenario, catalog, options.globals ?? {}),
+    ...Object.keys(options.inputs ?? {})
+      .filter(name => !types.has(name))
+      .map(name => `--input '${name}': 시나리오에 선언되지 않은 실행 입력입니다. ${declared}`),
+  ];
   if (issues.length)
     return { ok: false, report: `실행 전에 보완이 필요합니다. 요청은 보내지 않았습니다.\n${issues.map(issue => `- ${issue}`).join("\n")}` };
 
-  const types = new Map(scenario.steps.flatMap(step => scenarioStepInputs(step)).map(input => [input.name, input.type]));
   const inputs: Record<string, Json> = {};
-  for (const [name, value] of Object.entries(options.inputs ?? {})) inputs[name] = typed(value, types.get(name) ?? "string");
+  for (const [name, value] of Object.entries({ ...options.envInputs, ...options.inputs })) {
+    const type = types.get(name);
+    if (type) inputs[name] = typed(value, type);
+  }
 
   const globals = new GlobalStore();
   globals.commit("cli", options.globals ?? {});

@@ -73,7 +73,8 @@ export type RunOptions = {
 type ResponseSnapshot = { status: number; headers: Record<string, string>; body: Json };
 type RequestSnapshot = NonNullable<Scenario["steps"][number]["request"]>;
 
-class RequestValueError extends Error {}
+/** Its message is shown to the user as is, so it must never contain credentials or full URLs. A custom `fetch` may throw it too. */
+export class RequestValueError extends Error {}
 /** A scenario-level input that is missing or has the wrong type; its message names only the input. */
 class ScenarioInputError extends MissingValue {}
 class SafeCheckFailure extends Error {

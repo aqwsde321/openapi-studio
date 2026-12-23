@@ -19,19 +19,19 @@ if (!["validate", "init", "run"].includes(command) || !dir) {
   process.exit(2);
 }
 const flag = (name: string) => args.flatMap((arg, index) => (arg === `--${name}` ? [args[index + 1] ?? ""] : []));
-const pairs = (name: string, prefix: string) => ({
-  ...Object.fromEntries(
-    Object.entries(process.env)
-      .filter(([key]) => key.startsWith(prefix))
-      .map(([key, value]) => [key.slice(prefix.length), value ?? ""]),
-  ),
-  ...Object.fromEntries(
+const flagPairs = (name: string): Record<string, string> =>
+  Object.fromEntries(
     flag(name).map(item => {
       const at = item.indexOf("=");
       return at < 0 ? [item, ""] : [item.slice(0, at), item.slice(at + 1)];
     }),
-  ),
-});
+  );
+const envPairs = (prefix: string): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(process.env)
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, value]) => [key.slice(prefix.length), value ?? ""]),
+  );
 
 /** The package root holds docs/ and templates/, whether this runs from dist/ or from src/cli/. */
 function packageRoot() {
@@ -80,8 +80,9 @@ try {
       spec,
       baseUrl,
       allowHosts,
-      inputs: pairs("input", "OPENAPI_STUDIO_INPUT_"),
-      globals: pairs("global", "OPENAPI_STUDIO_GLOBAL_"),
+      inputs: flagPairs("input"),
+      envInputs: envPairs("OPENAPI_STUDIO_INPUT_"),
+      globals: { ...envPairs("OPENAPI_STUDIO_GLOBAL_"), ...flagPairs("global") },
     });
     (result.ok ? console.log : console.error)(result.report);
     process.exit(result.ok ? 0 : 1);
