@@ -17,6 +17,7 @@ import {
 } from "./shared/scenario";
 import type { ApiRequestTrace } from "./shared/workspace";
 import { isBigInteger, parseJson } from "./shared/json";
+import type { Multipart } from "./shared/multipart";
 import { appendQueryParameter } from "./shared/query";
 import { atPointer, GlobalStore, MissingValue, resolve, type Context, type Variables } from "./variables";
 
@@ -259,6 +260,18 @@ function readBinding(
   return found?.[1];
 }
 
+/** Form fields are text, so a linked number or boolean is written out; a part whose value is a blank input is left out. */
+function multipartTextValues(parts: Multipart): Multipart {
+  return parts.flatMap((part): Multipart => {
+    if (part.kind !== "text") return [part];
+    const value = part.value as Json | undefined;
+    if (value === undefined) return [];
+    if (value === null || typeof value === "object")
+      throw new RequestValueError(`요청값 오류: multipart 항목 '${part.name}'에는 객체·배열·null을 넣을 수 없습니다.`);
+    return [{ ...part, value: String(value) }];
+  });
+}
+
 /** A later link to a request field that was left out for a blank input is blank as well. */
 function isBlankRequestValue(request: RequestSnapshot, binding: ValueBinding, context: Context): boolean {
   if (binding.source !== "request") return false;
@@ -428,8 +441,7 @@ export class ApiRunner {
             }
           }
           const req = resolve(step.request as Json, context) as RequestSnapshot;
-          // A text part keeps its other keys when its value is a blank input; it is left out as a whole.
-          if (req.multipart) req.multipart = req.multipart.filter(part => part.kind !== "text" || part.value !== undefined);
+          if (req.multipart) req.multipart = multipartTextValues(req.multipart);
           requestSnapshots.set(step.id, structuredClone(req));
           for (const binding of scenario.valueBindings)
             if (binding.step === step.id && isBlankRequestValue(step.request, binding, context)) blank.add(binding.name);

@@ -752,6 +752,57 @@ steps:
   assert.deepEqual([...(sent[2].body as FormData).entries()], [["title", "제목 "]]);
 });
 
+test("numbers and booleans linked into multipart text parts are sent as text", async () => {
+  const { result, sent } = await runAgainst(
+    `name: 첨부 등록
+server: api
+steps:
+  - api: POST /items
+    inputs: [{ name: count, type: number }]
+    body: { name: 사과 }
+  - api: POST /files
+    multipart:
+      - { kind: text, name: itemId, value: "{{steps.1.response.body./id}}" }
+      - { kind: text, name: bigId, value: "{{steps.1.response.body./bigId}}" }
+      - { kind: text, name: hidden, value: "{{steps.1.response.body./hidden}}" }
+      - { kind: text, name: count, value: "{{inputs.count}}" }
+      - { kind: text, name: title, value: "상품 {{steps.1.response.body./id}}" }
+`,
+    ['{"id":42,"bigId":1234567890123456789,"hidden":false}'],
+    { requestInput: async () => 0 },
+  );
+  assert.equal(result.status, "passed");
+  assert.deepEqual(
+    [...(sent[1].body as FormData).entries()],
+    [
+      ["itemId", "42"],
+      ["bigId", "1234567890123456789"],
+      ["hidden", "false"],
+      ["count", "0"],
+      ["title", "상품 42"],
+    ],
+  );
+});
+
+test("an object, list or null linked into a multipart text part is named before anything is uploaded", async () => {
+  for (const value of ['{"a":1}', "[1]", "null"]) {
+    const { result, sent } = await runAgainst(
+      `name: 첨부 등록
+server: api
+steps:
+  - api: GET /items/1
+  - api: POST /files
+    multipart:
+      - { kind: text, name: owner, value: "{{steps.1.response.body./owner}}" }
+`,
+      [`{"owner":${value}}`],
+    );
+    assert.notEqual(result.status, "passed", value);
+    assert.equal(sent.length, 1, value);
+    assert.match(result.steps[1].error ?? "", /multipart 항목 'owner'에는 객체·배열·null을 넣을 수 없습니다/, value);
+  }
+});
+
 test("a blank optional input still blocks a step that needs it in the address, and a given value is used", async () => {
   const source = `name: 경로 입력
 server: api
