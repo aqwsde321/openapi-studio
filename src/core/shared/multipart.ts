@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const maxUploadBytes = 5 * 1024 * 1024;
+export const maxMultipartParts = 20;
 export const uploadFileSchema = z
   .object({
     name: z.string().min(1).max(255),
@@ -12,7 +13,9 @@ export const uploadFileSchema = z
           base64: z
             .string()
             .max(Math.ceil(maxUploadBytes / 3) * 4)
-            .regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/),
+            // Not a repeated group of four: on a file of a few megabytes that overflows the regex stack.
+            .regex(/^[A-Za-z0-9+/]*={0,2}$/)
+            .refine(text => text.length % 4 === 0),
         })
         .strict(),
       z
@@ -28,7 +31,7 @@ export const multipartSchema = z
       z.object({ kind: z.literal("file"), name: z.string().min(1), file: uploadFileSchema }).strict(),
     ]),
   )
-  .max(20);
+  .max(maxMultipartParts);
 export type Multipart = z.infer<typeof multipartSchema>;
 
 /** ASCII fixtures make the requested byte count deterministic, including valid JSON. */

@@ -145,3 +145,56 @@ test("retired syntaxes are rejected with the way to write them now", () => {
   assert.throws(() => parseScenario(source.replace("POST /bos/login", "invalid")), /api는 'POST \/bos\/login' 형식으로/);
   assert.throws(() => parseScenario(source + "unknown: true\n"));
 });
+
+test("a misspelled reference is rejected with its step, while other double braces stay as text", () => {
+  const withBody = (text: string) =>
+    `name: 참조\nserver: backend\nsteps:\n  - api: GET /first\n  - api: POST /second\n    inputs: [{ name: code }]\n    body: { value: ${JSON.stringify(text)} }\n`;
+  for (const written of [
+    "{{step.1.response.body./id}}",
+    "{{steps.1.response.data./id}}",
+    "{{steps.1.response.body.id}}",
+    "{{steps.1.body./id}}",
+    "{{steps[0].response.body./id}}",
+    "{{ globals.token }}",
+    "{{global.token}}",
+    "{{globals.my-token}}",
+    "{{globals.token.value}}",
+    "{{Inputs.code}}",
+    "{{input.code}}",
+    "{{var.code}}",
+    "{{globals.token",
+  ])
+    assert.throws(
+      () => parseScenario(withBody(`앞 ${written}`)),
+      (error: Error) => error instanceof ScenarioFormatError && error.message.startsWith(`2단계: ${written}는 지원하지 않는 참조입니다`),
+      written,
+    );
+  assert.throws(
+    () =>
+      parseScenario(
+        "name: 검증\nserver: backend\nsteps:\n  - api: GET /x\n    expect: [{ source: body, pointer: /id, operator: equals, value: '{{global.id}}' }]\n",
+      ),
+    /1단계: \{\{global\.id\}\}는 지원하지 않는 참조/,
+  );
+  for (const text of ["{{name}}님 안녕하세요", '{"a":{"b":1}}', "${{ secrets.KEY }}", "{{#each items}}{{this}}{{/each}}"])
+    assert.deepEqual(parseScenario(withBody(text)).steps[1].request.body, { value: text });
+  for (const written of [
+    "{{steps.1.response.body.}}",
+    "{{steps.1.response.header.X-Request-Id}}",
+    "{{steps.1.request.query./page}}",
+    "{{globals.token}}",
+    "{{inputs.code}}",
+  ])
+    assert.doesNotThrow(() => parseScenario(withBody(written)), written);
+});
+
+test("integers in YAML keep every digit and survive saving", () => {
+  const scenario = parseScenario(
+    "name: 번호\nserver: backend\nsteps:\n  - api: GET /items/{id}\n    pathParams: { id: 1234567890123456789 }\n    query: { page: 2, size: 0x10, from: -9007199254740993, rate: 1.5 }\n",
+  );
+  assert.deepEqual(scenario.steps[0].request, {
+    pathParams: { id: "1234567890123456789" },
+    query: { page: 2, size: 16, from: "-9007199254740993", rate: 1.5 },
+  });
+  assert.deepEqual(parseScenario(stringifyScenario(scenario)).steps, scenario.steps);
+});

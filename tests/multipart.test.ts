@@ -52,3 +52,10 @@ test("multipart rejects incompatible bodies and oversized generated files", () =
     ]),
   );
 });
+
+test("attached files accept only complete base64", () => {
+  const attach = (base64: string) =>
+    buildMultipart([{ kind: "file", name: "file", file: { name: "a.txt", type: "text/plain", source: { kind: "inline", base64 } } }]);
+  for (const base64 of ["", "YWJj", "aGk=", "YQ=="]) assert.doesNotThrow(() => attach(base64), base64);
+  for (const base64 of ["a", "aGk", "YQ=", "YQ===", "====", "a k=", "aGk=aGk="]) assert.throws(() => attach(base64), base64);
+});

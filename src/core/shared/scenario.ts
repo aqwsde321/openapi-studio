@@ -1,3 +1,4 @@
+import { fromBigInt, isBigInteger, parseJson } from "./json";
 import { multipartSchema } from "./multipart";
 import { parseDocument, stringify } from "yaml";
 import { z } from "zod";
@@ -29,7 +30,7 @@ export function scenarioInputType(value: Json | undefined): string {
 }
 
 export function matchesScenarioInputType(value: Json | undefined, type: ScenarioInput["type"]): boolean {
-  return scenarioInputType(value) === type;
+  return scenarioInputType(value) === type || (type === "number" && isBigInteger(value));
 }
 
 const expectation = z
@@ -326,15 +327,21 @@ function assertCurrentSyntax(raw: unknown): void {
   if (problems.length) throw new ScenarioFormatError([...new Set(problems)].join("\n"));
 }
 
+/** Text that starts like a reference, closed or not. */
+const referenceLike = /\{\{\s*(?:steps?|inputs?|globals?|vars?)\s*[.[][^{}]*(?:\}\})?/gi;
+/** The references that work; vars is recognized so its own message can say what to write instead. */
+const referenceForm =
+  /^\{\{(?:(?:inputs|globals)\.[A-Za-z][A-Za-z0-9_]*|vars\.[^{}]*|steps\.\d+\.(?:request|response)\.(?:header\.[^{}]+|(?:body|headers|query|cookies|pathParams)\.(?:\/[^{}]*)?))\}\}$/;
+
 /**
  * Reads the one authoring format (see stringifyScenario) into the runner model:
  * steps get generated ids, {{inputs.x}} of step inputs become runner vars and
  * {{steps.N.…}} become value links.
  */
 export function parseScenario(source: string): Scenario {
-  const doc = parseDocument(source, { uniqueKeys: true });
+  const doc = parseDocument(source, { uniqueKeys: true, intAsBigInt: true });
   if (doc.errors.length) throw new Error(doc.errors.map(e => e.message).join("\n"));
-  const raw = doc.toJS({ maxAliasCount: 50 });
+  const raw = doc.toJS({ maxAliasCount: 50, reviver: (_key, item) => (typeof item === "bigint" ? fromBigInt(item) : item) });
   assertCurrentSyntax(raw);
   const authored = authoringScenario.parse(raw);
   const used = new Set<string>();
@@ -350,6 +357,12 @@ export function parseScenario(source: string): Scenario {
     if (!server) problems.push(`${index + 1}단계: server를 시나리오 또는 단계에 쓰세요`);
     (step.inputs ?? []).forEach(input => declared.add(input.name));
     const check = (text: string) => {
+      // Any other {{…}} is sent as written, so a misspelled reference has to be caught here.
+      for (const [written] of text.matchAll(referenceLike))
+        if (!referenceForm.test(written))
+          problems.push(
+            `${index + 1}단계: ${written}는 지원하지 않는 참조입니다. {{steps.N.response.body./경로}}, {{steps.N.response.header.이름}}, {{inputs.이름}}, {{globals.이름}} 형식으로 쓰세요`,
+          );
       for (const match of text.matchAll(/\{\{vars\.[^}]*\}\}/g))
         problems.push(`${index + 1}단계: ${match[0]}는 쓰지 않습니다. 앞 단계 값은 {{steps.N.…}}, 실행 입력은 {{inputs.이름}}으로 쓰세요`);
       for (const match of text.matchAll(/\{\{inputs\.([A-Za-z][A-Za-z0-9_]*)\}\}/g))
@@ -536,7 +549,7 @@ export const verificationSourceLabels = { body: "응답 본문", status: "HTTP �
 /** Expected values are typed as plain text: JSON when it parses (200, true, {"a":1}), otherwise a string. */
 export function parseExpectedValue(text: string): Json {
   try {
-    return JSON.parse(text) as Json;
+    return parseJson(text);
   } catch {
     return text;
   }

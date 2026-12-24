@@ -25,7 +25,9 @@ import {
 import {
   mapValue,
   textValue,
+  bodyText,
   buildRequest,
+  sendsMultipart,
   requestUrl,
   displayRequest,
   responseFromApi,
@@ -79,8 +81,11 @@ export function createSwaggerPlugin(options: {
       if (value === undefined || Array.isArray(value)) return undefined;
       return { value: typeof value === "object" && value !== null ? JSON.stringify(value) : value };
     });
-    if (input.body !== undefined)
-      system.oas3Actions?.setRequestBodyValue({ pathMethod: [path, method], value: JSON.stringify(input.body, null, 2) });
+    const catalog = options.catalogRef.current;
+    const selection = { path, method };
+    // A multipart form keeps its own fields; a remembered JSON body would replace them.
+    if (input.body !== undefined && catalog && !sendsMultipart(selection, system))
+      system.oas3Actions?.setRequestBodyValue({ pathMethod: [path, method], value: bodyText(catalog, selection, input.body) });
   };
   // Filter the operation lists, not the spec: keep request editors and responses intact.
   // After a call, bring its result into view: long parameter forms push it below the fold.
@@ -507,7 +512,7 @@ export function createSwaggerPlugin(options: {
               target.dataset.studioDeepLinkOperation = operationId;
             }
           }, [operationId, tag]);
-          // APIs the Studio can't call yet (e.g. multipart bodies): say so on the row and offer no Try it out.
+          // APIs the Studio can't call yet (e.g. form-urlencoded bodies): say so on the row and offer no Try it out.
           useLayoutEffect(() => {
             const block = host.current?.querySelector<HTMLElement>(".opblock");
             const catalogOperation = options.catalogRef.current?.operations.find(
@@ -654,7 +659,7 @@ export function createSwaggerPlugin(options: {
                 try {
                   const catalog = options.catalogRef.current;
                   if (!catalog) throw new Error("선택한 서버·환경에 API 명세가 없습니다.");
-                  const request = buildRequest(catalog, selection, system);
+                  const { request, form } = await buildRequest(catalog, selection, system);
                   // Mirrors what the main process stores, so a reopened editor refills without reloading.
                   const remembered = docInputFromRequest(request);
                   if (remembered) options.docInputsRef.current[`${method.toUpperCase()} ${path}`] = remembered;
@@ -667,7 +672,7 @@ export function createSwaggerPlugin(options: {
                       operation => operation.path === path && operation.method.toLowerCase() === method.toLowerCase(),
                     ),
                   );
-                  const shownRequest = displayRequest(selection, url, request);
+                  const shownRequest = displayRequest(catalog, selection, url, request, form);
                   system.specActions.setRequest(path, method, shownRequest);
                   system.specActions.setMutatedRequest?.(path, method, shownRequest);
                   const response = await options.bridgeRef.current.execute(

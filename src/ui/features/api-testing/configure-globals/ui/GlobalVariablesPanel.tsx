@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { parseDotenv } from "../../../../../core/shared/dotenv";
+import { parseJson } from "../../../../../core/shared/json";
 import type { ApiGlobal, ApiProjectScope, ApiTestingBridge } from "../../../../../core/shared/workspace";
 import type { Json } from "../../../../../core/shared/scenario";
 import { useGlobalValuesVisible } from "../../../../entities/api-testing/index";
@@ -277,7 +278,7 @@ export function GlobalVariablesPanel({
               setError("");
               setBusy(true);
               try {
-                const parsed: Json = type === "string" ? value : JSON.parse(value);
+                const parsed: Json = type === "string" ? value : parseJson(value);
                 await bridge.setGlobal(scope, name, parsed);
                 await refresh();
                 setValue("");

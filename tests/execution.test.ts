@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
-import { ApiRunner } from "../src/core/execution";
+import { ApiRunner, type RunOptions } from "../src/core/execution";
 import { parseScenario, scenarioSchema } from "../src/core/shared/scenario";
 import { atPointer, resolve } from "../src/core/variables";
 
@@ -652,4 +652,141 @@ test("missing or mistyped scenario inputs block the run instead of throwing", as
   } finally {
     await new Promise<void>(r => server.close(() => r()));
   }
+});
+
+/** Runs YAML against canned responses and keeps the requests exactly as they were sent. */
+async function runAgainst(source: string, responses: string[], options: Partial<RunOptions> = {}) {
+  const sent: Array<{ url: string; headers: Headers; body: unknown }> = [];
+  const result = await new ApiRunner().run(parseScenario(source), {
+    projectId: "sent",
+    environment: "dev",
+    servers: { api: { baseUrl: "http://api.test" } },
+    fetch: (async (url: URL, init: RequestInit) => {
+      sent.push({ url: String(url), headers: new Headers(init.headers), body: init.body });
+      return new Response(responses.shift() ?? "{}");
+    }) as typeof fetch,
+    ...options,
+  });
+  return { result, sent };
+}
+
+test("an id too big for a JavaScript number reaches the next request and check with every digit", async () => {
+  const id = "1234567890123456789";
+  const { result, sent } = await runAgainst(
+    `name: 큰 번호
+server: api
+steps:
+  - api: POST /items
+  - api: PUT /items/{id}
+    pathParams: { id: "{{steps.1.response.body./id}}" }
+    query: { ref: "{{steps.1.response.body./id}}", typed: ${id} }
+    body:
+      id: "{{steps.1.response.body./id}}"
+      ids: ["{{steps.1.response.body./id}}", 7]
+      byName: { a: ${id} }
+      code: "{{steps.1.response.body./id}}"
+      note: "번호 {{steps.1.response.body./id}}"
+    expect:
+      - { source: body, pointer: /id, operator: equals, value: ${id} }
+      - { source: body, pointer: /id, operator: equals, value: 1234567890123456788 }
+`,
+    [`{"id":${id}}`, `{"id":${id}}`],
+    {
+      resolveRef: ref => (ref === "#/Id" ? { type: "integer", format: "int64" } : undefined),
+      resolveOperation: (_server, api) => {
+        assert.ok("method" in api);
+        const properties = {
+          id: { $ref: "#/Id" },
+          ids: { type: "array", items: { $ref: "#/Id" } },
+          byName: { type: "object", additionalProperties: { type: "integer" } },
+          code: { type: "string" },
+        };
+        return { ...api, ...(api.method === "PUT" ? { bodySchema: { type: "object", properties } } : {}) };
+      },
+    },
+  );
+  assert.equal(sent[1].url, `http://api.test/items/${id}?ref=${id}&typed=${id}`);
+  // A number where the spec asks for one, text where it asks for text.
+  assert.equal(sent[1].body, `{"id":${id},"ids":[${id},7],"byName":{"a":${id}},"code":"${id}","note":"번호 ${id}"}`);
+  // The neighbouring id used to pass: both were rounded to the same number.
+  assert.deepEqual(result.steps[1].checks, [
+    { passed: true },
+    { expect: 0, passed: true },
+    { expect: 1, passed: false, actual: `"${id}"` },
+  ]);
+});
+
+test("an optional input left blank leaves its field out and the run goes on", async () => {
+  const { result, sent } = await runAgainst(
+    `name: 선택 입력
+server: api
+steps:
+  - api: POST /items
+    inputs:
+      - { name: memo, required: false }
+      - { name: count, type: number, required: false }
+    query: { tag: "{{inputs.memo}}", page: 1 }
+    headers: { X-Memo: "{{inputs.memo}}" }
+    body: { name: 사과, memo: "{{inputs.memo}}", count: "{{inputs.count}}", note: "메모: {{inputs.memo}}", tags: [a, "{{inputs.memo}}"] }
+    expect:
+      - { source: body, pointer: /memo, operator: equals, value: "{{inputs.memo}}" }
+      - { source: body, pointer: /name, operator: equals, value: 사과 }
+  - api: GET /items/1
+    expect:
+      - { source: body, pointer: /memo, operator: equals, value: "{{steps.1.request.body./memo}}" }
+  - api: POST /files
+    multipart:
+      - { kind: text, name: memo, value: "{{inputs.memo}}" }
+      - { kind: text, name: title, value: "제목 {{inputs.memo}}" }
+`,
+    ['{"name":"사과","memo":null}', '{"memo":null}'],
+    { requestInput: async request => (request.type === "number" ? null : "  ") },
+  );
+  assert.equal(result.status, "passed");
+  assert.equal(sent[0].url, "http://api.test/items?page=1");
+  assert.equal(sent[0].headers.has("x-memo"), false);
+  assert.deepEqual(JSON.parse(String(sent[0].body)), { name: "사과", note: "메모: ", tags: ["a"] });
+  // Comparing with a blank input checks nothing, so it is not reported as a passed check.
+  assert.deepEqual(result.steps[0].checks, [{ passed: true }, { expect: 1, passed: true }]);
+  assert.deepEqual(result.steps[1].checks, [{ passed: true }]);
+  assert.deepEqual([...(sent[2].body as FormData).entries()], [["title", "제목 "]]);
+});
+
+test("a blank optional input still blocks a step that needs it in the address, and a given value is used", async () => {
+  const source = `name: 경로 입력
+server: api
+steps:
+  - api: GET /items/{id}
+    inputs: [{ name: id, required: false }]
+    pathParams: { id: "{{inputs.id}}" }
+`;
+  const blank = await runAgainst(source, []);
+  assert.equal(blank.result.status, "blocked");
+  assert.equal(blank.sent.length, 0);
+  const given = await runAgainst(source, [], { requestInput: async () => "7" });
+  assert.equal(given.result.status, "passed");
+  assert.equal(given.sent[0].url, "http://api.test/items/7");
+});
+
+test("double braces that are not references are sent and compared as written", async () => {
+  const template = "{{name}}님, {{#if vip}}감사합니다{{/if}}";
+  const { result, sent } = await runAgainst(
+    `name: 알림 문구
+server: api
+steps:
+  - api: GET /templates/1
+  - api: POST /templates
+    body: { text: "${template}", copied: "{{steps.1.response.body./text}}", quoted: "앞 {{steps.1.response.body./text}} 뒤", raw: '{"a":{"b":1}}' }
+    expect:
+      - { source: body, pointer: /text, operator: equals, value: "${template}" }
+`,
+    [JSON.stringify({ text: "{{code}}" }), JSON.stringify({ text: template })],
+  );
+  assert.equal(result.status, "passed");
+  assert.deepEqual(JSON.parse(String(sent[1].body)), {
+    text: template,
+    copied: "{{code}}",
+    quoted: "앞 {{code}} 뒤",
+    raw: '{"a":{"b":1}}',
+  });
 });

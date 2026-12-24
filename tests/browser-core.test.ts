@@ -154,3 +154,37 @@ steps:
   assert.deepEqual(seen, ["itemId", null]);
   assert.equal(workspace.getPendingInput(), null);
 });
+
+test("a run and its inputs work without crypto.randomUUID, as on a plain http page", async t => {
+  Object.defineProperty(crypto, "randomUUID", { configurable: true, value: undefined });
+  t.after(() => delete (crypto as { randomUUID?: unknown }).randomUUID);
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    calls.push(String(url));
+    return new Response("{}");
+  });
+  const config = resolveConfiguration({ element: "#app", specUrl: "/demo/openapi.json" }, catalog, "https://backend.test/ui");
+  const workspace = new BrowserWorkspace(config, catalog, memoryStorage());
+  const { scenario } = await workspace.preview(`name: 입력
+server: backend
+steps:
+  - api: GET /items/{id}
+    inputs: [{ name: itemId, type: number }, { name: page, type: number }]
+    pathParams: { id: "{{inputs.itemId}}" }
+    query: { page: "{{inputs.page}}" }
+`);
+  const requestIds: string[] = [];
+  const running = workspace.run(scenario, {});
+  // An id from a 64-bit column arrives as digits; anything that is not a number is still refused.
+  for (const value of ["1234567890123456789", 2]) {
+    while (!workspace.getPendingInput() || requestIds.includes(workspace.getPendingInput()!.requestId))
+      await new Promise(resolve => setImmediate(resolve));
+    const { requestId, runId, stepId, name } = workspace.getPendingInput()!;
+    requestIds.push(requestId);
+    await assert.rejects(workspace.bridge.submitScenarioInput(config.scope, { requestId, runId, stepId, name, value: "12a" }), /형식/);
+    await workspace.bridge.submitScenarioInput(config.scope, { requestId, runId, stepId, name, value });
+  }
+  assert.equal((await running).status, "passed");
+  assert.equal(new Set(requestIds).size, 2);
+  assert.deepEqual(calls, ["https://backend.test/demo-api/items/1234567890123456789?page=2"]);
+});

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { isSecretInput } from "../lib/secret-input";
+import { parseJson } from "../../../../../core/shared/json";
 import type { Json } from "../../../../../core/shared/scenario";
 import type { ApiEnvironmentScope, ApiScenarioInputRequest, ApiTestingBridge } from "../../../../../core/shared/workspace";
 
@@ -17,7 +18,7 @@ function parseInput(request: ApiScenarioInputRequest, raw: string): Json {
   if (request.type === "string") return raw;
   if (!raw.trim()) return null;
   try {
-    return JSON.parse(raw) as Json;
+    return parseJson(raw);
   } catch {
     throw new Error(`${request.type} 입력은 JSON 형식으로 입력하세요`);
   }

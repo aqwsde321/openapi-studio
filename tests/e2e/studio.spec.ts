@@ -418,3 +418,102 @@ test("work tabs follow the tab pattern: tablist, linked panel and arrow keys", a
   await expect(docs).toBeFocused();
   await expect(docs).toHaveAttribute("aria-selected", "true");
 });
+
+test("docs calls, runs and diagrams work on a plain http address, where crypto.randomUUID does not exist", async ({ page, baseURL }) => {
+  const origin = "http://studio.example.test";
+  await page.route(`${origin}/**`, async route => {
+    const { pathname, search } = new URL(route.request().url());
+    await route.fulfill({ response: await route.fetch({ url: `${baseURL}${pathname}${search}` }) });
+  });
+  await page.goto(`${origin}/`);
+  expect(await page.evaluate(() => [isSecureContext, typeof crypto.randomUUID])).toEqual([false, "undefined"]);
+  await page.getByRole("button", { name: "API 소개" }).click();
+  await page.getByRole("button", { name: "Mermaid 다이어그램 보기" }).click();
+  await expect(page.locator("dialog.api-diagram-dialog svg")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByLabel("API 문서 검색", { exact: true }).fill("POST /auth/login");
+  const block = page.locator('.opblock[data-studio-path="/auth/login"]');
+  await block.locator(".opblock-summary-control").click();
+  await block.getByRole("button", { name: "Try it out", exact: true }).click();
+  await block.getByRole("button", { name: "Execute", exact: true }).click();
+  await expect(block.getByRole("region", { name: "API 응답", exact: true })).toContainText("demo-access-token");
+  await loadScenarioFromFiles(page, yaml);
+  await page.getByRole("article", { name: "로그인 후 항목 생성·조회" }).getByRole("button", { name: "실행", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "로그인 후 항목 생성·조회 · 통과" })).toBeVisible();
+});
+
+test("the reason a run could not finish stays on screen until the next run", async ({ page }) => {
+  await page.goto("/");
+  await loadScenarioFromFiles(page, "name: 저장 실패\nserver: backend\nsteps:\n  - api: POST /auth/login\n");
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = () => {
+      IDBObjectStore.prototype.put = put;
+      throw new Error("저장 공간이 부족합니다");
+    };
+  });
+  const article = page.getByRole("article", { name: "저장 실패" });
+  const run = article.getByRole("button", { name: "실행", exact: true });
+  await run.click();
+  // Enabled again only after the check that follows every run, which used to wipe the message.
+  await expect(article.getByRole("alert")).toHaveText("저장 공간이 부족합니다");
+  await expect(run).toBeEnabled();
+  await expect(article.getByRole("alert")).toHaveText("저장 공간이 부족합니다");
+  await run.click();
+  await expect(page.getByRole("status").filter({ hasText: "저장 실패 · 통과" })).toBeVisible();
+  await expect(article.getByRole("alert")).toHaveCount(0);
+});
+
+test("a file chosen in the docs is uploaded with its other fields", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("API 문서 검색", { exact: true }).fill("POST /upload");
+  const block = page.locator('.opblock[data-studio-path="/upload"]');
+  await block.locator(".opblock-summary-control").click();
+  await block.getByRole("button", { name: "Try it out", exact: true }).click();
+  await block.locator('input[type="file"]').setInputFiles({ name: "메모.txt", mimeType: "text/plain", buffer: Buffer.from("안녕하세요") });
+  await block.locator('tr[data-property-name="description"] input[type="text"]').fill("첫 파일");
+  await block.getByRole("button", { name: "Execute", exact: true }).click();
+  const response = block.getByRole("region", { name: "API 응답", exact: true });
+  await expect(response).toContainText('"filename": "메모.txt"');
+  await expect(response).toContainText('"size": 15');
+  await expect(response).toContainText('"description": "첫 파일"');
+  await expect(block.locator(".curl-command")).toContainText("-F 'file=@메모.txt;type=text/plain'");
+  await expect(block.locator(".curl-command")).toContainText("-F 'description=첫 파일'");
+});
+
+test("an untouched example body is sent, and clearing it sends none", async ({ page }) => {
+  await page.route("**/demo/openapi.json", async route => {
+    const spec = await (await route.fetch()).json();
+    spec.paths["/auth/login"].post.requestBody = {
+      content: { "application/json": { schema: { type: "object", properties: { code: { type: "string", example: "1234" } } } } },
+    };
+    await route.fulfill({ json: spec });
+  });
+  await page.goto("/");
+  await page.getByLabel("API 문서 검색", { exact: true }).fill("POST /auth/login");
+  const block = page.locator('.opblock[data-studio-path="/auth/login"]');
+  await block.locator(".opblock-summary-control").click();
+  await block.getByRole("button", { name: "Try it out", exact: true }).click();
+  const execute = async () => {
+    const sent = page.waitForRequest("**/demo-api/auth/login");
+    await block.getByRole("button", { name: "Execute", exact: true }).click();
+    return (await sent).postData();
+  };
+  expect(JSON.parse((await execute())!)).toEqual({ code: "1234" });
+  await expect(block.getByRole("region", { name: "API 응답", exact: true })).toContainText("demo-access-token");
+  await block.getByLabel("요청 본문 JSON").fill("");
+  expect(await execute()).toBeNull();
+});
+
+test("an optional run input can be left blank: its field is not sent and the run goes on", async ({ page }) => {
+  await page.goto("/");
+  await loadScenarioFromFiles(
+    page,
+    "name: 선택 입력\nserver: backend\nsteps:\n  - api: POST /auth/login\n    inputs: [{ name: memo, label: 메모, required: false }]\n    body: { code: '1234', memo: '{{inputs.memo}}' }\n",
+  );
+  const sent = page.waitForRequest("**/demo-api/auth/login");
+  await page.getByRole("article", { name: "선택 입력" }).getByRole("button", { name: "실행", exact: true }).click();
+  await page.getByRole("dialog", { name: "메모" }).getByRole("button", { name: "입력 완료 · 계속" }).click();
+  expect((await sent).postDataJSON()).toEqual({ code: "1234" });
+  await expect(page.getByRole("status").filter({ hasText: "선택 입력 · 통과" })).toBeVisible();
+});

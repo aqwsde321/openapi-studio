@@ -16,6 +16,7 @@ import {
   type ValueBinding,
 } from "./shared/scenario";
 import type { ApiRequestTrace } from "./shared/workspace";
+import { isBigInteger, parseJson } from "./shared/json";
 import { appendQueryParameter } from "./shared/query";
 import { atPointer, GlobalStore, MissingValue, resolve, type Context, type Variables } from "./variables";
 
@@ -89,6 +90,11 @@ class SafeCheckFailure extends Error {
 type SchemaNode = Record<string, unknown>;
 const isRecord = (value: unknown): value is SchemaNode => value !== null && typeof value === "object" && !Array.isArray(value);
 type RefResolver = (ref: string) => Json | undefined;
+/** Looks up a `#/…` reference inside a loaded spec. */
+export const specRefResolver =
+  (spec: Json | undefined): RefResolver =>
+  ref =>
+    ref.startsWith("#/") && spec !== undefined ? atPointer(spec, ref.slice(1)) : undefined;
 
 /** Follows `$ref` chains (bounded) so a schema node can be read; unresolvable nodes impose nothing. */
 function schemaNode(raw: unknown, resolveRef: RefResolver | undefined): SchemaNode {
@@ -141,7 +147,31 @@ function allowedTypes(node: SchemaNode, resolveRef: RefResolver | undefined, dep
 }
 
 function matchesType(value: unknown, type: string): boolean {
+  if ((type === "integer" || type === "number") && isBigInteger(value)) return true;
   return type === "integer" ? typeof value === "number" && Number.isInteger(value) : scenarioInputType(value as Json) === type;
+}
+
+/** The JSON sent for a body. Integers kept as digits (see parseJson) are written as numbers where the schema asks for one. */
+export function requestBodyText(body: Json, bodySchema: Json | undefined, resolveRef?: RefResolver, indent?: number): string {
+  const text = JSON.stringify(body, null, indent);
+  if (bodySchema === undefined || !/\d{16}/.test(text)) return text;
+  const mark = (value: Json, rawSchema: unknown): Json => {
+    const node = flatSchema(rawSchema, resolveRef);
+    if (isBigInteger(value)) {
+      const types = allowedTypes(node, resolveRef) ?? [];
+      return !types.includes("string") && types.some(type => matchesType(value, type)) ? `\0${value}\0` : value;
+    }
+    if (Array.isArray(value)) return value.map(item => mark(item, node.items));
+    if (value === null || typeof value !== "object") return value;
+    const properties = isRecord(node.properties) ? node.properties : {};
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        mark(item, Object.hasOwn(properties, key) ? properties[key] : node.additionalProperties),
+      ]),
+    );
+  };
+  return JSON.stringify(mark(body, bodySchema), null, indent).replace(/"\\u0000(-?\d+)\\u0000"/g, "$1");
 }
 
 function requestBindingHint(scenario: Scenario, field: string, value: unknown): string {
@@ -182,7 +212,8 @@ function validateRequestBody(
       );
     }
     if (value === null) return;
-    if (Array.isArray(node.enum) && !node.enum.some(option => isDeepStrictEqual(option as Json, value)))
+    // The spec's own big integers were rounded when it was read, so they cannot be compared.
+    if (Array.isArray(node.enum) && !isBigInteger(value) && !node.enum.some(option => isDeepStrictEqual(option as Json, value)))
       throw new RequestValueError(
         `요청값 오류: ${path}는 ${node.enum.map(option => JSON.stringify(option)).join(", ")} 중 하나여야 합니다.`,
       );
@@ -226,6 +257,13 @@ function readBinding(
   if (!header) return undefined;
   const found = Object.entries(response.headers).find(([name]) => name.toLowerCase() === header);
   return found?.[1];
+}
+
+/** A later link to a request field that was left out for a blank input is blank as well. */
+function isBlankRequestValue(request: RequestSnapshot, binding: ValueBinding, context: Context): boolean {
+  if (binding.source !== "request") return false;
+  const written = atPointer(((request as Record<string, unknown>)[binding.area] ?? null) as Json, binding.pointer ?? "");
+  return written !== undefined && resolve(written, context) === undefined;
 }
 
 function applyBindings(
@@ -307,15 +345,17 @@ export class ApiRunner {
     const scenario = scenarioSchema.parse(input);
     const release = this.globals.acquire(options.projectId);
     try {
+      const blank = new Set<string>();
       const context: Context = {
         inputs: structuredClone(options.inputs ?? {}),
         vars: structuredClone(scenario.vars),
         globals: this.globals.snapshot(options.projectId),
+        blank,
       };
       // Reported as the first step being blocked, like a missing step input, so callers always get a result.
       const inputProblem = Object.entries(scenario.inputs).find(([key, definition]) => {
         const v = context.inputs[key];
-        return !(v === undefined && !definition.required) && scenarioInputType(v) !== definition.type;
+        return !(v === undefined && !definition.required) && !matchesScenarioInputType(v, definition.type);
       })?.[0];
       const timeoutMs = options.timeoutMs ?? 30_000;
       const results: StepResult[] = [];
@@ -380,14 +420,19 @@ export class ApiRunner {
             inputResults.push({ name: input.name, provided });
             if (!provided) {
               if (input.required) throw new MissingValue(`필수 실행 입력 누락: ${input.name}`);
+              blank.add(input.name);
             } else if (!matchesScenarioInputType(value, input.type)) {
               throw new MissingValue(`실행 입력 타입 오류: ${input.name} (${scenarioInputType(value)})`);
             } else {
               context.vars[input.name] = structuredClone(value!);
             }
           }
-          const req = resolve(step.request as Json, context) as NonNullable<Scenario["steps"][number]["request"]>;
+          const req = resolve(step.request as Json, context) as RequestSnapshot;
+          // A text part keeps its other keys when its value is a blank input; it is left out as a whole.
+          if (req.multipart) req.multipart = req.multipart.filter(part => part.kind !== "text" || part.value !== undefined);
           requestSnapshots.set(step.id, structuredClone(req));
+          for (const binding of scenario.valueBindings)
+            if (binding.step === step.id && isBlankRequestValue(step.request, binding, context)) blank.add(binding.name);
           const url = resolveRequestUrl(server.baseUrl, api.path, req.pathParams);
           for (const [key, v] of Object.entries(req.query ?? {})) {
             const parameter =
@@ -416,12 +461,13 @@ export class ApiRunner {
           options.onRequest?.(requestTrace, step.id);
           if ((req.body !== undefined || multipart) && /^(GET|HEAD)$/i.test(api.method))
             throw new RequestValueError(`${api.method.toUpperCase()} 요청에는 본문을 보낼 수 없습니다. 단계의 요청 본문을 제거하세요.`);
-          validateRequestBody(scenario, index, req.body, "bodySchema" in api ? api.bodySchema : undefined, options.resolveRef);
+          const bodySchema = "bodySchema" in api ? api.bodySchema : undefined;
+          validateRequestBody(scenario, index, req.body, bodySchema, options.resolveRef);
           const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(options.signal ? [options.signal] : [])]);
           const response = await (options.fetch ?? fetch)(url, {
             method: api.method,
             headers,
-            body: multipart?.body ?? (req.body === undefined ? undefined : JSON.stringify(req.body)),
+            body: multipart?.body ?? (req.body === undefined ? undefined : requestBodyText(req.body, bodySchema, options.resolveRef)),
             signal,
             credentials: options.credentials ?? "same-origin",
             redirect: "follow",
@@ -431,7 +477,7 @@ export class ApiRunner {
           let body: Json = text;
           if (text) {
             try {
-              body = JSON.parse(text);
+              body = parseJson(text);
             } catch {
               /* Non-JSON remains text. */
             }
@@ -456,6 +502,8 @@ export class ApiRunner {
           for (const [index, check] of (step.expect ?? []).entries()) {
             const actual = read(check.source, check.pointer, check.header);
             const expected = check.value === undefined ? undefined : resolve(check.value, context);
+            // The expected value is an input that was left blank: there is nothing to compare with.
+            if (check.operator !== "exists" && expected === undefined) continue;
             const passed =
               check.operator === "exists"
                 ? actual !== undefined

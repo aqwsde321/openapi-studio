@@ -2,28 +2,40 @@ import type { Json } from "./shared/scenario";
 
 export class MissingValue extends Error {}
 export type Variables = Record<string, Json>;
-export type Context = { inputs: Variables; vars: Variables; globals: Variables };
+type Scope = "inputs" | "vars" | "globals";
+export type Context = Record<Scope, Variables> & {
+  /** Names in `vars` whose optional input was left blank. */
+  blank?: ReadonlySet<string>;
+};
 const reference = /\{\{(inputs|vars|globals)\.([A-Za-z][A-Za-z0-9_]*)\}\}/g;
 const own = (v: object, k: string) => Object.prototype.hasOwnProperty.call(v, k);
 
-export function resolve(value: Json, context: Context): Json {
-  if (Array.isArray(value)) return value.map(v => resolve(v, context));
+/**
+ * Fills in references; any other `{{…}}` is ordinary text and stays as written.
+ * A value that is only a blank input becomes undefined, and is left out of the object or list it was in.
+ */
+export function resolve(value: Json, context: Context): Json | undefined {
+  if (Array.isArray(value)) return value.map(v => resolve(v, context)).filter(v => v !== undefined);
   if (value !== null && typeof value === "object")
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolve(v, context)]));
+    return Object.fromEntries(
+      Object.entries(value).flatMap(([k, v]) => {
+        const resolved = resolve(v, context);
+        return resolved === undefined ? [] : [[k, resolved]];
+      }),
+    );
   if (typeof value !== "string") return value;
-  const get = (scope: keyof Context, key: string): Json => {
-    if (!own(context[scope], key)) throw new MissingValue(`변수 없음: ${scope}.${key}`);
-    return context[scope][key];
+  const get = (scope: Scope, key: string): Json | undefined => {
+    if (own(context[scope], key)) return context[scope][key];
+    if (scope === "vars" && context.blank?.has(key)) return undefined;
+    throw new MissingValue(`변수 없음: ${scope}.${key}`);
   };
   const exact = /^\{\{(inputs|vars|globals)\.([A-Za-z][A-Za-z0-9_]*)\}\}$/.exec(value);
-  if (exact) return structuredClone(get(exact[1] as keyof Context, exact[2]));
-  const result = value.replace(reference, (_, scope, key) => {
+  if (exact) return structuredClone(get(exact[1] as Scope, exact[2]));
+  return value.replace(reference, (_, scope, key) => {
     const v = get(scope, key);
     if (typeof v === "object") throw new Error("객체·배열·null은 문자열 안에 삽입할 수 없습니다");
-    return String(v);
+    return v === undefined ? "" : String(v);
   });
-  if (/\{\{|\}\}/.test(result)) throw new Error("지원하지 않는 변수 참조 문법");
-  return result;
 }
 
 export function atPointer(body: Json, pointer: string): Json | undefined {

@@ -39,7 +39,10 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
   const [checkedById, setCheckedById] = useState<Record<string, { source: string; preview: ApiScenarioPreview }>>({});
   const [snapshot, setSnapshot] = useState<ScenarioLastRun | null>(null);
   const [inputs, setInputs] = useState<Record<string, string>>({});
+  // Why the last run or refresh failed; it stays until the next one starts.
   const [error, setError] = useState("");
+  // Why the current YAML cannot be checked; kept apart because a run ends with a check that would wipe its error.
+  const [checkError, setCheckError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
   const columns = useRef<HTMLDivElement>(null);
@@ -71,6 +74,7 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
   useEffect(() => {
     setInputs({});
     setError("");
+    setCheckError("");
     setNotice("");
     setSnapshot(current ? readLastRun(scope.projectId, scope.environmentId, current.id) : null);
   }, [current?.id, scope.projectId, scope.environmentId]);
@@ -87,7 +91,7 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
       .then(next => {
         if (active) {
           setCheckedById(all => ({ ...all, [current.id]: { source: current.source, preview: next } }));
-          setError("");
+          setCheckError("");
         }
       })
       .catch(error => {
@@ -96,7 +100,7 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
             const { [current.id]: _gone, ...rest } = all;
             return rest;
           });
-          setError(errorText(error));
+          setCheckError(errorText(error));
         }
       })
       .finally(() => {
@@ -140,8 +144,8 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
     try {
       const ready = await bridge.previewScenario(scope, current.source, {});
       setCheckedById(all => ({ ...all, [current.id]: { source: current.source, preview: ready } }));
-      const issues = [...ready.issues, ...(ready.executionIssues ?? []).map(issue => issue.message)];
-      if (issues.length) throw new Error(issues.join("\n"));
+      // The detail lists these next to the settings that fix them.
+      if (ready.issues.length || ready.executionIssues?.length) return;
       const result = await bridge.runScenario(scope, current.source, {}, parseRunInputs(ready.scenario.inputs, inputs), next => {
         if (live.current) setProgress(next);
       });
@@ -242,12 +246,15 @@ export function ScenarioWorkspace({ workspace, scenarios, selectedId, busy, refr
           checking={checking}
           running={running}
           progress={progress}
-          error={error}
+          error={error || checkError}
           notice={notice}
           onInput={(name, value) => setInputs(previous => ({ ...previous, [name]: value }))}
           onRun={() => void run()}
           onStop={() => workspace.cancel()}
-          onRecheck={() => setRevision(value => value + 1)}
+          onRecheck={() => {
+            setError("");
+            setRevision(value => value + 1);
+          }}
         />
       ) : (
         <article className="api-request-panel api-scenario-detail">

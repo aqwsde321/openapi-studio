@@ -1,4 +1,4 @@
-import { ApiRunner, RequestValueError } from "../core/execution";
+import { ApiRunner, RequestValueError, specRefResolver } from "../core/execution";
 import { readOpenApi } from "../core/openapi";
 import {
   apiLabel,
@@ -10,8 +10,9 @@ import {
   type Json,
   type Scenario,
 } from "../core/shared/scenario";
+import { isBigInteger, parseJson } from "../core/shared/json";
 import type { ApiResponse, ApiScenarioResult } from "../core/shared/workspace";
-import { atPointer, GlobalStore } from "../core/variables";
+import { GlobalStore } from "../core/variables";
 import { globalIssues, stepIssueLabel } from "../core/shared/preflight";
 import { CookieJar } from "./cookies";
 import { failureReport } from "../ui/entities/api-testing/lib/failure-report";
@@ -73,13 +74,13 @@ function typed(value: string, type: string): Json {
   if (type === "number") {
     const number = Number(value);
     if (value.trim() === "" || Number.isNaN(number)) throw new Error(`숫자가 아닙니다: ${value}`);
-    return number;
+    return isBigInteger(value.trim()) ? value.trim() : number;
   }
   if (type === "boolean") {
     if (value !== "true" && value !== "false") throw new Error(`true 또는 false로 쓰세요: ${value}`);
     return value === "true";
   }
-  if (type === "object" || type === "array") return JSON.parse(value) as Json;
+  if (type === "object" || type === "array") return parseJson(value);
   return value;
 }
 
@@ -129,7 +130,7 @@ export async function runScenarioSource(options: RunOptions): Promise<RunReport>
     inputs,
     runId: "cli",
     fetch: guardedFetch(options.fetch ?? globalThis.fetch, options.allowHosts),
-    resolveRef: ref => (ref.startsWith("#/") && catalog.spec !== undefined ? atPointer(catalog.spec, ref.slice(1)) : undefined),
+    resolveRef: specRefResolver(catalog.spec),
     resolveOperation: (_server, api) => catalog.operations.find(op => matchesOperation(op, api))!,
     onRequest: (request, id) => details.set(id, { ...details.get(id), request }),
     onResponse: (response, id) => details.set(id, { ...details.get(id), ...response }),

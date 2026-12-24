@@ -31,7 +31,12 @@ export type SwaggerSystem = {
     operationWithMeta: (path: string, method: string) => SwaggerMap;
     parameterValues: (pathMethod: string[], isXml?: boolean) => SwaggerMap;
   };
-  oas3Selectors?: { requestBodyValue: (path: string, method: string) => unknown };
+  oas3Selectors?: {
+    requestBodyValue: (path: string, method: string) => unknown;
+    requestContentType: (path: string, method: string) => unknown;
+    /** Optional form fields whose "Send empty value" is ticked. */
+    requestBodyInclusionSetting: (path: string, method: string) => unknown;
+  };
   oas3Actions?: { setRequestBodyValue: (args: { value: string; pathMethod: string[] }) => unknown };
 };
 

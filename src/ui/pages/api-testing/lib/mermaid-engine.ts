@@ -1,3 +1,4 @@
+import { randomId } from "../../../../core/shared/random-id";
 import { hasOwnTheme } from "./diagram-view";
 
 type Mermaid = (typeof import("mermaid"))["default"];
@@ -84,5 +85,5 @@ export async function renderMermaid(source: string): Promise<string> {
     fontFamily,
     ...theme,
   });
-  return (await mermaid.render(`api-mermaid-${crypto.randomUUID()}`, source)).svg;
+  return (await mermaid.render(`api-mermaid-${randomId()}`, source)).svg;
 }

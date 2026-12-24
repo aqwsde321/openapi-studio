@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { ApiRunner } from "../core/execution";
-import { GlobalStore, atPointer } from "../core/variables";
+import { ApiRunner, specRefResolver } from "../core/execution";
+import { GlobalStore } from "../core/variables";
 import {
   globalName,
   isVariableName,
   matchesOperation,
+  matchesScenarioInputType,
   parseScenario,
   scenarioInputType,
   scenarioSchema,
@@ -24,6 +25,7 @@ import type {
   ApiSidebarMetadata,
 } from "../core/shared/workspace";
 import { docInputFromRequest } from "../core/shared/doc-inputs";
+import { randomId } from "../core/shared/random-id";
 import { StudioStorage } from "./storage";
 import { createStore } from "../core/shared/store";
 import { globalIssues, stepIssueLabel } from "../core/shared/preflight";
@@ -163,9 +165,8 @@ export class BrowserWorkspace {
         inputs,
         signal: controller.signal,
         credentials: this.config.credentials,
-        runId: crypto.randomUUID(),
-        resolveRef: ref =>
-          ref.startsWith("#/") && this.catalog.spec !== undefined ? atPointer(this.catalog.spec, ref.slice(1)) : undefined,
+        runId: randomId(),
+        resolveRef: specRefResolver(this.catalog.spec),
         resolveOperation: (_server, api) => {
           const op = this.catalog.operations.filter(op => matchesOperation(op, api));
           if (op.length !== 1) throw new Error("API 명세가 변경되었습니다");
@@ -179,7 +180,7 @@ export class BrowserWorkspace {
         },
         requestInput: request =>
           new Promise(resolve => {
-            this.pending = { request: { ...request, requestId: crypto.randomUUID() }, resolve };
+            this.pending = { request: { ...request, requestId: randomId() }, resolve };
           }),
       });
       // Only extracted globals changed by this run are written; values changed in another tab survive.
@@ -292,7 +293,7 @@ export class BrowserWorkspace {
       const definition = pending.request;
       if (definition.required && (submission.value === null || (typeof submission.value === "string" && !submission.value.trim())))
         throw new Error("필수 입력값을 입력하세요");
-      if (submission.value !== null && scenarioInputType(submission.value) !== definition.type)
+      if (submission.value !== null && !matchesScenarioInputType(submission.value, definition.type))
         throw new Error("입력값 형식이 올바르지 않습니다");
       this.pending = null;
       pending.resolve(submission.value);

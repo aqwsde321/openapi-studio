@@ -147,6 +147,9 @@ steps:
   assert.equal(result.ok, true, result.report);
   assert.equal(calls[0].url, "http://localhost:8080/items/7");
   assert.equal(calls[0].headers.get("authorization"), "Bearer g");
+  const big = server([json({})]);
+  await runScenarioSource({ ...base, source, fetch: big.impl, globals: { token: "g" }, inputs: { n: "1234567890123456789" } });
+  assert.equal(big.calls[0].url, "http://localhost:8080/items/1234567890123456789");
   const missing = await runScenarioSource({ ...base, source, fetch: server([]).impl, globals: { token: "g" } });
   assert.equal(missing.ok, false);
   assert.match(missing.report, /n/);
